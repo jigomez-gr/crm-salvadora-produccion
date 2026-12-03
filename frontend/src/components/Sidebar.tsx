@@ -20,7 +20,6 @@ import {
   KeyRound,
   Globe,
   PhoneCall,
-  CreditCard,
   X,
   Lock,
   Maximize,
@@ -38,7 +37,6 @@ import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 const baseNavItems = [
   { href: "/", label: "Inicio", icon: LayoutDashboard },
   { href: "/calendar", label: "Citas y Calendario", icon: CalendarDays },
-  { href: "/payments", label: "Pagos", icon: CreditCard },
   { href: "/contacts", label: "Contactos", icon: Users },
   { href: "/contact-groups", label: "Grupos de Contactos", icon: UsersRound },
   { href: "/pipeline", label: "Embudo", icon: KanbanSquare },
