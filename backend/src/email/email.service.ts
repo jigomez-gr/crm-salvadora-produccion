@@ -4,7 +4,9 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as nodemailer from 'nodemailer';
@@ -47,7 +49,20 @@ export class EmailService implements OnModuleInit {
     private readonly messageRepo: Repository<EmailMessage>,
     @InjectRepository(Contact)
     private readonly contactsRepo: Repository<Contact>,
+    @Optional()
+    private readonly events?: EventEmitter2,
   ) {}
+
+  private emitServiceAlert(protocol: 'SMTP' | 'IMAP', operation: string, error: string): void {
+    const isAuthError = /535|authentication failed|invalid login|AUTH/i.test(error);
+    this.events?.emit('email.service_alert', {
+      protocol,
+      operation,
+      error,
+      isAuthError,
+      timestamp: new Date().toISOString(),
+    });
+  }
 
   async onModuleInit() {
     try {
@@ -76,15 +91,15 @@ export class EmailService implements OnModuleInit {
       existing = this.accountRepo.create({});
     }
 
-    const envHost = process.env.SMTP_HOST || 'salvadoraconesa-es.correoseguro.dinaserver.com';
+    const envHost = process.env.SMTP_HOST || null;
     const envPort = process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 465;
-    const envUser = process.env.SMTP_USER || 'salvadoraconesa@salvadoraconesa.es';
-    const envPass = process.env.SMTP_PASS || 'Tejasverdes1966@';
-    const envFrom = process.env.SMTP_FROM_EMAIL || 'salvadoraconesa@salvadoraconesa.es';
-    const envFromName = process.env.SMTP_FROM_NAME || 'Centro de Yoga Salvadora Conesa';
+    const envUser = process.env.SMTP_USER || null;
+    const envPass = process.env.SMTP_PASS || null;
+    const envFrom = process.env.SMTP_FROM_EMAIL || null;
+    const envFromName = process.env.SMTP_FROM_NAME || null;
 
     let needsSave = false;
-    if (!existing.smtpHost) {
+    if (!existing.smtpHost && envHost) {
       existing.smtpHost = envHost;
       needsSave = true;
     }
@@ -92,23 +107,23 @@ export class EmailService implements OnModuleInit {
       existing.smtpPort = envPort;
       needsSave = true;
     }
-    if (!existing.smtpUser) {
+    if (!existing.smtpUser && envUser) {
       existing.smtpUser = envUser;
       needsSave = true;
     }
-    if (!existing.smtpPassword) {
+    if (!existing.smtpPassword && envPass) {
       existing.smtpPassword = envPass;
       needsSave = true;
     }
-    if (!existing.fromAddress) {
+    if (!existing.fromAddress && envFrom) {
       existing.fromAddress = envFrom;
       needsSave = true;
     }
-    if (!existing.fromName) {
+    if (!existing.fromName && envFromName) {
       existing.fromName = envFromName;
       needsSave = true;
     }
-    if (!existing.imapHost) {
+    if (!existing.imapHost && (existing.smtpHost || envHost)) {
       existing.imapHost = existing.smtpHost || envHost;
       needsSave = true;
     }
@@ -120,11 +135,11 @@ export class EmailService implements OnModuleInit {
       existing.imapSecure = true;
       needsSave = true;
     }
-    if (!existing.imapUser) {
+    if (!existing.imapUser && (existing.smtpUser || envUser)) {
       existing.imapUser = existing.smtpUser || envUser;
       needsSave = true;
     }
-    if (!existing.imapPassword) {
+    if (!existing.imapPassword && (existing.smtpPassword || envPass)) {
       existing.imapPassword = existing.smtpPassword || envPass;
       needsSave = true;
     }
@@ -178,6 +193,9 @@ export class EmailService implements OnModuleInit {
 
   async updateConfig(dto: UpdateEmailConfigDto): Promise<EmailConfigView> {
     const acc = await this.getAccount();
+    const prevSmtpHost = acc.smtpHost;
+    const prevSmtpUser = acc.smtpUser;
+
     if (dto.fromName !== undefined) acc.fromName = dto.fromName || null;
     if (dto.fromAddress !== undefined) acc.fromAddress = dto.fromAddress || null;
     if (dto.smtpHost !== undefined) acc.smtpHost = dto.smtpHost || null;
@@ -187,11 +205,23 @@ export class EmailService implements OnModuleInit {
     // An empty password means "keep the stored one" (the API never returns it).
     if (dto.smtpPassword !== undefined && dto.smtpPassword !== '') {
       acc.smtpPassword = dto.smtpPassword;
+      // Keep IMAP password synchronized when Settings updates SMTP password without an explicit IMAP override.
+      if (dto.imapPassword === undefined || dto.imapPassword === '') {
+        acc.imapPassword = dto.smtpPassword;
+      }
     }
-    if (dto.imapHost !== undefined) acc.imapHost = dto.imapHost || null;
+    if (dto.imapHost !== undefined) {
+      acc.imapHost = dto.imapHost || null;
+    } else if (dto.smtpHost !== undefined && (!acc.imapHost || acc.imapHost === prevSmtpHost)) {
+      acc.imapHost = dto.smtpHost || null;
+    }
     if (dto.imapPort !== undefined) acc.imapPort = dto.imapPort;
     if (dto.imapSecure !== undefined) acc.imapSecure = dto.imapSecure;
-    if (dto.imapUser !== undefined) acc.imapUser = dto.imapUser || null;
+    if (dto.imapUser !== undefined) {
+      acc.imapUser = dto.imapUser || null;
+    } else if (dto.smtpUser !== undefined && (!acc.imapUser || acc.imapUser === prevSmtpUser)) {
+      acc.imapUser = dto.smtpUser || null;
+    }
     if (dto.imapPassword !== undefined && dto.imapPassword !== '') {
       acc.imapPassword = dto.imapPassword;
     }
@@ -264,9 +294,11 @@ export class EmailService implements OnModuleInit {
       });
       return { ok: true, to: recipient };
     } catch (err) {
-      this.logger.warn(`Email test failed: ${this.friendlyError(err)}`);
+      const message = this.friendlyError(err);
+      this.logger.warn(`Email test failed: ${message}`);
+      this.emitServiceAlert('SMTP', 'sendTest', message);
       throw new BadRequestException(
-        `No se pudo enviar el correo de prueba: ${this.friendlyError(err)}`,
+        `No se pudo enviar el correo de prueba: ${message}`,
       );
     }
   }
@@ -318,6 +350,7 @@ export class EmailService implements OnModuleInit {
     } catch (err) {
       const message = this.friendlyError(err);
       this.logger.warn(`Email send failed to contact ${contactId}: ${message}`);
+      this.emitServiceAlert('SMTP', 'send', message);
       record.status = EmailMessageStatus.FAILED;
       record.error = message;
       await this.messageRepo.save(record);
@@ -344,6 +377,7 @@ export class EmailService implements OnModuleInit {
     text?: string,
     attachment?: { filename: string; content: Buffer; contentType: string; cid?: string },
     contactId?: string,
+    skipAlert = false,
   ): Promise<{ ok: boolean; messageId?: string; error?: string }> {
     const acc = await this.getAccount();
     if (!this.isConfigured(acc)) {
@@ -399,6 +433,9 @@ export class EmailService implements OnModuleInit {
     } catch (err) {
       const errorMsg = this.friendlyError(err);
       this.logger.warn(`Notification email failed to ${toAddress}: ${errorMsg}`);
+      if (!skipAlert) {
+        this.emitServiceAlert('SMTP', 'sendNotification', errorMsg);
+      }
 
       if (contactId) {
         try {

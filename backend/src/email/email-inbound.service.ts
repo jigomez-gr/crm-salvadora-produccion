@@ -22,6 +22,7 @@ import { AppointmentStatus } from '../common/entities/appointment.entity';
 export class EmailInboundService implements OnModuleInit {
   private readonly logger = new Logger(EmailInboundService.name);
   private isPolling = false;
+  private imapBackoffUntil = 0;
 
   constructor(
     @InjectRepository(EmailAccount)
@@ -51,6 +52,9 @@ export class EmailInboundService implements OnModuleInit {
    */
   @Cron('*/2 * * * *')
   async pollScheduled(): Promise<void> {
+    if (Date.now() < this.imapBackoffUntil) {
+      return;
+    }
     try {
       await this.syncNow();
     } catch (err) {
@@ -102,7 +106,14 @@ export class EmailInboundService implements OnModuleInit {
         socketTimeout: 120000,
       });
 
+      // Prevent unhandled socket/connection errors from crashing or polluting logs
+      client.on('error', (sockErr: any) => {
+        this.logger.warn(`IMAP client socket error: ${sockErr?.message || sockErr}`);
+      });
+
       await client.connect();
+      // Reset backoff on successful connection + authentication
+      this.imapBackoffUntil = 0;
 
       const mailboxes = await client.list();
       const targetProcessedMailbox = mailboxes.find(
@@ -474,9 +485,30 @@ export class EmailInboundService implements OnModuleInit {
       await client.logout();
     } catch (err: any) {
       const errMsg = err?.message || String(err);
+      const isAuthOrConnectErr = /authentication|login|535|command failed|timeout|econn|etimedout/i.test(
+        errMsg,
+      );
+      if (isAuthOrConnectErr) {
+        // Back off 30 minutes to prevent hammering the mail server and triggering IP bans
+        this.imapBackoffUntil = Date.now() + 30 * 60 * 1000;
+        this.eventEmitter?.emit('email.service_alert', {
+          protocol: 'IMAP',
+          operation: 'syncNow',
+          error: errMsg,
+          isAuthError: /authentication|login|command failed/i.test(errMsg),
+          timestamp: new Date().toISOString(),
+        });
+      }
       this.logger.error(`Error syncing inbound emails via IMAP: ${errMsg}`);
       return { processedCount, details, error: errMsg };
     } finally {
+      if (client) {
+        try {
+          client.close();
+        } catch {
+          /* ignore close error */
+        }
+      }
       this.isPolling = false;
     }
 

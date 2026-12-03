@@ -81,6 +81,7 @@ export function parseRecipientPhones(raw: string | null | undefined): string[] {
 @Injectable()
 export class HumanHandoffNotificationService {
   private readonly logger = new Logger(HumanHandoffNotificationService.name);
+  private readonly emailAlertLastSent = new Map<string, number>();
 
   constructor(
     @InjectRepository(AppSettings)
@@ -102,6 +103,103 @@ export class HumanHandoffNotificationService {
     await this.notifyHumanRequest(payload).catch((err) =>
       this.logger.error(`Error processing human_handoff.requested event: ${err}`),
     );
+  }
+
+  /**
+   * Notify admin via WhatsApp (+34649453996) and Email (jigomez@hotmail.com)
+   * when an SMTP or IMAP failure is detected (with 60-minute cooldown per protocol).
+   */
+  @OnEvent('email.service_alert')
+  async handleEmailServiceAlert(payload: {
+    protocol: 'SMTP' | 'IMAP';
+    operation: string;
+    error: string;
+    isAuthError: boolean;
+    timestamp: string;
+  }): Promise<void> {
+    const cooldownMs = 60 * 60 * 1000;
+    const key = `${payload.protocol}:${payload.isAuthError ? 'auth' : 'conn'}`;
+    const lastSent = this.emailAlertLastSent.get(key) || 0;
+    if (Date.now() - lastSent < cooldownMs) {
+      return;
+    }
+    this.emailAlertLastSent.set(key, Date.now());
+
+    const alertPhone = '+34649453996';
+    const alertEmail = 'jigomez@hotmail.com';
+    const nowFormatted = new Date().toLocaleString('es-ES', {
+      timeZone: 'Europe/Madrid',
+      dateStyle: 'full',
+      timeStyle: 'medium',
+    });
+
+    const whatsappMsg = `🚨 *ALERTA SERVICIO DE CORREO CRM*
+━━━━━━━━━━━━━━━━━━
+🔌 *Protocolo:* ${payload.protocol}
+⚙️ *Operación:* ${payload.operation}
+⏰ *Fecha y hora:* ${nowFormatted}
+❌ *Error detectado:*
+${payload.error}
+━━━━━━━━━━━━━━━━━━
+👉 _Revisa Ajustes → Correo electrónico o el panel de Dinahosting. Los reintentos IMAP se han pausado temporalmente si aplica._`;
+
+    try {
+      if (this.whatsappGateway) {
+        const agentConfig =
+          (await this.whatsappGateway.resolveAgentConfig('booking')) ||
+          (this.agentConfigRepo ? await this.agentConfigRepo.findOne({ where: {} }) : null);
+        const fromNumber =
+          agentConfig?.whatsappNumber ||
+          (agentConfig?.whatsappProvider === 'evolution'
+            ? agentConfig?.evolutionInstanceName
+            : undefined) ||
+          process.env.YCLOUD_WHATSAPP_NUMBER ||
+          process.env.YCLOUD_FROM_PHONE ||
+          'booking';
+
+        const waRes = await this.whatsappGateway.sendManualTextMessage({
+          config: agentConfig || undefined,
+          from: fromNumber,
+          to: alertPhone,
+          body: whatsappMsg,
+          apiKeyOverride: agentConfig?.ycloudApiKey,
+        });
+        if (waRes.ok) {
+          this.logger.log(`✅ Alerta de fallo de correo (${payload.protocol}) enviada por WhatsApp a ${alertPhone}`);
+        } else {
+          this.logger.warn(`No se pudo enviar alerta WhatsApp de correo a ${alertPhone}: ${waRes.error}`);
+        }
+      }
+    } catch (waErr) {
+      this.logger.warn(`Error enviando alerta WhatsApp de correo: ${waErr}`);
+    }
+
+    // Best-effort email alert (skipped from re-triggering email.service_alert if SMTP itself is down)
+    try {
+      const subject = `🚨 Alerta CRM Salvadora: fallo en servicio de correo (${payload.protocol})`;
+      const html = `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #fecaca; border-radius: 10px; padding: 20px; background: #fff;">
+          <h2 style="color: #dc2626; margin-top: 0;">🚨 Fallo detectado en el servicio de correo (${payload.protocol})</h2>
+          <p><strong>Operación:</strong> ${payload.operation}</p>
+          <p><strong>Fecha y hora:</strong> ${nowFormatted}</p>
+          <p><strong>Detalle del error:</strong></p>
+          <pre style="background: #fef2f2; color: #991b1b; padding: 12px; border-radius: 6px; white-space: pre-wrap;">${payload.error}</pre>
+          <p style="font-size: 13px; color: #4b5563;">Revisa la configuración en Ajustes → Correo electrónico y el estado de la cuenta en Dinahosting.</p>
+        </div>
+      `;
+      await this.emailService.sendNotification(
+        alertEmail,
+        'Administrador CRM',
+        subject,
+        html,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+    } catch {
+      /* ignore if SMTP itself is down */
+    }
   }
 
   private async getSettings(): Promise<AppSettings | null> {
