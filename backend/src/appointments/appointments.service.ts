@@ -3319,33 +3319,13 @@ export class AppointmentsService implements OnModuleInit {
    * Updates an appointment's payment status, method, amount, date and notes manually.
    */
   async updatePayment(
-    id: string,
-    dto: UpdateAppointmentPaymentDto,
-    recordedBy?: string,
+    _id: string,
+    _dto: UpdateAppointmentPaymentDto,
+    _recordedBy?: string,
   ): Promise<Appointment> {
-    const appt = await this.findOne(id);
-    appt.paymentStatus = dto.paymentStatus;
-    if (dto.paymentMethod !== undefined) {
-      appt.paymentMethod = dto.paymentMethod || null;
-    }
-    if (dto.paidAmount !== undefined) {
-      appt.paidAmount = dto.paidAmount || null;
-    }
-    if (dto.paidAt !== undefined) {
-      appt.paidAt = dto.paidAt ? new Date(dto.paidAt) : null;
-    } else if (dto.paymentStatus === PaymentStatus.PAID && !appt.paidAt) {
-      appt.paidAt = new Date();
-    }
-    if (dto.paymentNotes !== undefined) {
-      appt.paymentNotes = dto.paymentNotes || null;
-    }
-    appt.paymentRecordedBy =
-      dto.paymentRecordedBy || recordedBy || appt.paymentRecordedBy || 'Salvadora Conesa';
-
-    const saved = await this.appointmentsRepo.save(appt);
-    const withContact = await this.findOne(saved.id);
-    this.eventEmitter.emit('appointment.updated', withContact);
-    return withContact;
+    throw new BadRequestException(
+      'La gestión de pagos y la actualización de cantidades pagadas están deshabilitadas.',
+    );
   }
 
   /**
