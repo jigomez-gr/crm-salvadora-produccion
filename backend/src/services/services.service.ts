@@ -164,17 +164,20 @@ export class ServicesService implements OnModuleInit {
           WHERE "name" ILIKE '%puja%' AND "eventDatesText" IS NULL;
 
           UPDATE services SET
-            "description" = 'Un sábado al mes (el último sábado de cada mes). Sesión completa de 2 horas: preparación, baño de sonido envolvente con gongs y meditación integradora. Próxima sesión: Sábado 21 de Noviembre de 2026 (18:00 a 20:00). Aforo máximo: 30 personas. Precio: 16€ (14€ si vienes acompañado/acompañada). Pago en el centro.',
-            "eventDatesText" = 'Sábado 21 de Noviembre de 2026 (18:00 a 20:00)',
-            "scheduleText" = 'Sábado 21 de Noviembre (18:00 a 20:00)',
-            "eventStartDate" = '2026-11-21T17:00:00.000Z',
-            "eventEndDate" = '2026-11-21T19:00:00.000Z',
+            "description" = 'Un sábado al mes. Sesión completa de 2 horas: preparación, baño de sonido envolvente con gongs y meditación integradora. Próxima sesión: Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h. Club Social Parque Granada, Calle Holanda 1 · Fuenlabrada. Aforo máximo: 30 personas. 16 € · 14 € alumnos o si vienes acompañado/a.',
+            "eventDatesText" = E'📅 Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h\n📍 Club Social Parque Granada, Calle Holanda 1 · Fuenlabrada (Junto al Metro Parque Europa)\n💛 16 € · 14 € alumnos o si vienes acompañado/a',
+            "scheduleText" = 'Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h',
+            "eventStartDate" = '2026-12-12T17:00:00.000Z',
+            "eventEndDate" = '2026-12-12T19:00:00.000Z',
             "sinfechadefinitiva" = 'N',
             "textosinfechadefinitiva" = NULL,
             "flyerParticularUrl" = '/flyers/banogongparticular.jpg',
             "flyerParticularPath" = 'public/flyers/banogongparticular.jpg',
-            "textoespecifico" = 'Próxima sesión confirmada: Sábado 21 de Noviembre de 2026 de 18:00 a 20:00 h. Mejoraremos el Hígado. Precio: 16 € (14 € si vienes acompañado/acompañada).'
-          WHERE ("name" ILIKE '%baño de gong%' OR "name" ILIKE '%meditación sonora%') AND "eventDatesText" IS NULL;
+            "videoParticularUrl" = '/videos/Bano-de-Gong_particular.mp4',
+            "videoParticularPath" = 'public/videos/Bano-de-Gong_particular.mp4',
+            "textoespecifico" = E'🔔 *Baño de Gong · Especial Cierre del Año*\n✨ Especial Sistema Inmunitario'
+          WHERE ("name" ILIKE '%baño de gong%' OR "name" ILIKE '%meditación sonora%')
+            AND ("eventDatesText" IS NULL OR "sinfechadefinitiva" = 'S' OR "eventDatesText" ILIKE '%21 de Noviembre%');
         `);
       } catch (colErr) {
         console.warn('Auto-migration warning in services table:', colErr);
@@ -393,13 +396,14 @@ export class ServicesService implements OnModuleInit {
         where: [{ name: ILike('%baño de gong%') }, { name: ILike('%meditación sonora%') }],
       });
       const gongDesc =
-        'Un sábado al mes (el último sábado de cada mes). Sesión completa de 2 horas: preparación, baño de sonido envolvente con gongs y meditación integradora. Próxima sesión: Sábado 21 de Noviembre de 2026 (18:00 a 20:00). Aforo máximo: 30 personas. Precio: 16€ (14€ si vienes acompañado/acompañada). Pago en el centro.';
-      const gongDateText = 'Sábado 21 de Noviembre de 2026 (18:00 a 20:00)';
-      const gongScheduleText = 'Sábado 21 de Noviembre (18:00 a 20:00)';
-      const gongStart = new Date('2026-11-21T17:00:00.000Z');
-      const gongEnd = new Date('2026-11-21T19:00:00.000Z');
+        'Un sábado al mes. Sesión completa de 2 horas: preparación, baño de sonido envolvente con gongs y meditación integradora. Próxima sesión: Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h. Club Social Parque Granada, Calle Holanda 1 · Fuenlabrada. Aforo máximo: 30 personas. 16 € · 14 € alumnos o si vienes acompañado/a.';
+      const gongDateText =
+        '📅 Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h\n📍 Club Social Parque Granada, Calle Holanda 1 · Fuenlabrada (Junto al Metro Parque Europa)\n💛 16 € · 14 € alumnos o si vienes acompañado/a';
+      const gongScheduleText = 'Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h';
+      const gongStart = new Date('2026-12-12T17:00:00.000Z');
+      const gongEnd = new Date('2026-12-12T19:00:00.000Z');
       const gongTextoEspecifico =
-        'Próxima sesión confirmada: Sábado 21 de Noviembre de 2026 de 18:00 a 20:00 h. Mejoraremos el Hígado. Precio: 16 € (14 € si vienes acompañado/acompañada).';
+        '🔔 *Baño de Gong · Especial Cierre del Año*\n✨ Especial Sistema Inmunitario';
       if (!gongSvc) {
         gongSvc = await this.serviceRepo.save(
           this.serviceRepo.create({

@@ -384,7 +384,7 @@ export class AppointmentsController {
   }
 
   @Post(':id/patient-attachment')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 25 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 100 * 1024 * 1024 } }))
   async uploadPatientAttachment(
     @Param('id') id: string,
     @UploadedFile() file?: Express.Multer.File,
