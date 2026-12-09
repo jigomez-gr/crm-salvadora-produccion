@@ -195,34 +195,57 @@ export default function CallsPage() {
   });
 
   // Audio Playback via authenticated backend proxy
-  function handlePlayAudio(call: Call) {
+  async function handlePlayAudio(call: Call) {
     if (!call.recordingUrl && !call.vapiCallId) return;
 
     if (playingAudioId === call.id) {
       audioRef.current?.pause();
       setPlayingAudioId(null);
-    } else {
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
-      const audio = new Audio(`/api/calls/${call.id}/recording`);
-      audioRef.current = audio;
-      audio
-        .play()
-        .then(() => {
-          setPlayingAudioId(call.id);
-        })
-        .catch((err) => {
-          console.error("Error reproduciendo audio:", err);
-          toast.error("No se pudo reproducir el audio: " + (err?.message || ""));
-          setPlayingAudioId(null);
-        });
+      return;
+    }
 
-      audio.onended = () => setPlayingAudioId(null);
-      audio.onerror = () => {
-        toast.error("Error al cargar la grabación de la llamada.");
+    if (audioRef.current) {
+      audioRef.current.pause();
+    }
+
+    try {
+      const res = await fetch(`/api/calls/${encodeURIComponent(call.id)}/recording`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        let msg = `Error ${res.status}`;
+        try {
+          const body = await res.json();
+          if (body?.message) msg = Array.isArray(body.message) ? body.message.join(", ") : body.message;
+        } catch {
+          // ignore
+        }
+        toast.error(msg);
+        setPlayingAudioId(null);
+        return;
+      }
+
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const audio = new Audio(objectUrl);
+      audioRef.current = audio;
+
+      const cleanup = () => {
+        URL.revokeObjectURL(objectUrl);
         setPlayingAudioId(null);
       };
+      audio.onended = cleanup;
+      audio.onerror = () => {
+        cleanup();
+        toast.error("No se pudo reproducir el formato de grabación de esta llamada.");
+      };
+
+      await audio.play();
+      setPlayingAudioId(call.id);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error desconocido";
+      toast.error("No se pudo reproducir el audio: " + msg);
+      setPlayingAudioId(null);
     }
   }
 

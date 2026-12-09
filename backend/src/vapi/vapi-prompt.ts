@@ -102,12 +102,14 @@ Bajo ninguna circunstancia reserves ni consultes citas ni des horarios.`;
   const meditacionPrice = getServicePrice(/guiada/i, '15€');
   const gestaltPrice = getServicePrice(/gestalt/i, '35€');
   const bienestarPrice = getServicePrice(/bienestar/i, '19.99€');
-  const gongSvc = input.services?.find((s) => /baño.*gong|meditación sonora|gong/i.test(s.name || ''));
+  const gongSvc = input.services?.find(
+    (s) => !/puja/i.test(s.name || '') && /baño.*gong|meditaci[oó]n sonora|gong/i.test(s.name || ''),
+  );
   const gongDateText =
     gongSvc?.sinfechadefinitiva === 'S'
       ? (gongSvc.textosinfechadefinitiva || 'fecha por confirmar')
       : (gongSvc?.eventDatesText || gongSvc?.scheduleText || 'Un sábado al mes de 18:00 a 20:00');
-  const gongPrice = getServicePrice(/baño.*gong|meditación sonora/i, '16€');
+  const gongPrice = gongSvc?.price ? `${gongSvc.price}€` : getServicePrice(/baño.*gong|meditación sonora/i, '16€');
   const constelSvc = input.services?.find((s) => /constelaci/i.test(s.name || ''));
   const constelDateText =
     constelSvc?.sinfechadefinitiva === 'S'
@@ -245,7 +247,7 @@ ${contacto ? `${contacto}\n` : ''}- Horario de apertura de clases: ${formatWeekl
 
 # Regla de Fechas Pasadas, Periodicidad, Precios y Reservas Provisionales (Innegociable)
 - NUNCA ofrezcas una fecha o sesión que ya haya pasado respecto a hoy.
-- Para el Baño de Gong y Meditación Sonora, la regla oficial es que se celebra el último sábado de cada mes (de 18:00 a 20:00). Al haber transcurrido la sesión de septiembre, debes suponer e indicar siempre la del último sábado de octubre (${gongDateText}).
+- Para el Baño de Gong y Meditación Sonora, indica siempre la fecha exacta configurada en el catálogo (${gongDateText}) y su información específica si la tiene.
 - Si la fecha de una actividad ha transcurrido y NO tiene regla periódica (o está por definir), responde que se celebrará "próximamente".
 - En relación al precio de servicios no fijos o dependientes de viaje/estancia: responde textualmente que "El precio se determinará en función de las características del viaje y alojamiento."
 - Acepta de inmediato RESERVAS PROVISIONALES para cualquiera de estas actividades y tramítalas en el acto con "reservar_cita".
@@ -284,7 +286,7 @@ ${contacto ? `${contacto}\n` : ''}- Horario de apertura de clases: ${formatWeekl
    - Hatha Yoga Terapéutico: martes (09:45, 11:15, 17:00, 18:30 y 20:00), miércoles (20:15) y jueves (09:45, 11:15, 16:00, 17:30 y 19:00).
    - Meditaciones Guiadas: martes y jueves de 09:15 a 09:45.
    - Constelaciones Familiares: ${constelDateText} (taller vivencial de 4 horas; se admiten reservas y preinscripciones).
-   - Baño de Gong: ${gongDateText} (último sábado de cada mes de 18:00 a 20:00; se aceptan reservas provisionales).
+   - Baño de Gong: ${gongDateText} (de 18:00 a 20:00).
    - Puja de Gongs: dos encuentros  la primera puja es proximamente y la segunda en marzo 2027 (El precio se determinará en función de las características del viaje y alojamiento. Se aceptan reservas provisionales).
    - Encuentro de Mujeres: próximamente (El precio se determinará en función de las características del viaje y alojamiento. Se aceptan reservas provisionales).
    - Terapia Gestalt: se realiza los LUNES y algún MIÉRCOLES (horario entre las 10:00 y las 20:00, siempre con aprobación previa y obligatoria de la terapeuta Salvadora Conesa Martinez). No está disponible los martes, jueves, viernes ni fines de semana.
