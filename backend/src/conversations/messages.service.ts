@@ -1,6 +1,14 @@
-import { Injectable, NotFoundException, OnModuleInit, Optional } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  forwardRef,
+  NotFoundException,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { VapiService } from '../vapi/vapi.service';
 import {
   MediaType,
   Message,
@@ -150,6 +158,9 @@ export class MessagesService implements OnModuleInit {
     @Optional()
     @InjectRepository(Contact)
     private readonly contactsRepo?: Repository<Contact>,
+    @Optional()
+    @Inject(forwardRef(() => VapiService))
+    private readonly vapiService?: VapiService,
   ) {}
 
   async onModuleInit() {
@@ -310,19 +321,29 @@ export class MessagesService implements OnModuleInit {
 
     if (threadId.startsWith('call:')) {
       const callId = threadId.slice('call:'.length);
-      const call = await this.callsRepo.findOne({
+      let call = await this.callsRepo.findOne({
         where: { id: callId },
         relations: ['contact'],
       });
       if (!call) return [];
 
+      if (
+        call.vapiCallId &&
+        (!call.transcript || call.status === 'in-progress') &&
+        this.vapiService
+      ) {
+        call = await this.vapiService.syncCallFromVapi(call.id).catch(() => call!);
+      }
+
       const callTime = call.startedAt || call.createdAt || new Date();
       const text =
-        call.summary ||
-        call.transcript ||
-        (call.direction === CallDirection.OUTBOUND
-          ? 'Llamada telefónica saliente'
-          : 'Llamada telefónica entrante');
+        call.summary && call.transcript && call.summary !== call.transcript
+          ? `${call.summary}\n\n${call.transcript}`
+          : call.transcript ||
+            call.summary ||
+            (call.direction === CallDirection.OUTBOUND
+              ? 'Llamada telefónica saliente'
+              : 'Llamada telefónica entrante');
 
       return [
         {
@@ -389,6 +410,25 @@ export class MessagesService implements OnModuleInit {
       messageCount: c.messageCount,
       createdAt: c.createdAt ?? c.lastMessageAt ?? null,
     };
+  }
+
+  private async syncPendingCalls(rows: Call[]): Promise<Call[]> {
+    if (!this.vapiService || rows.length === 0) return rows;
+    const pending = rows
+      .filter((c) => c.vapiCallId && (!c.transcript || c.status === 'in-progress'))
+      .slice(0, 6);
+    if (pending.length === 0) return rows;
+
+    const results = await Promise.allSettled(
+      pending.map((c) => this.vapiService!.syncCallFromVapi(c.id)),
+    );
+    const updatedById = new Map<string, Call>();
+    results.forEach((res, idx) => {
+      if (res.status === 'fulfilled' && res.value) {
+        updatedById.set(pending[idx].id, res.value);
+      }
+    });
+    return rows.map((c) => updatedById.get(c.id) ?? c);
   }
 
   private callToSummary(call: Call): ThreadSummary {
@@ -628,8 +668,9 @@ export class MessagesService implements OnModuleInit {
 
       if (!wantsConversations && !wantsSms) {
         const [rows, total] = await qb.skip(offset).take(limit).getManyAndCount();
+        const syncedRows = await this.syncPendingCalls(rows);
         return {
-          items: rows.map((call) => this.callToSummary(call)),
+          items: syncedRows.map((call) => this.callToSummary(call)),
           total,
           limit,
           offset,
@@ -637,7 +678,8 @@ export class MessagesService implements OnModuleInit {
       }
 
       const [rows, total] = await qb.take(Math.max(offset + limit, 100)).getManyAndCount();
-      callItems = rows.map((call) => this.callToSummary(call));
+      const syncedRows = await this.syncPendingCalls(rows);
+      callItems = syncedRows.map((call) => this.callToSummary(call));
       callTotal = total;
     }
 
@@ -749,11 +791,20 @@ export class MessagesService implements OnModuleInit {
 
     if (threadId.startsWith('call:')) {
       const callId = threadId.slice('call:'.length);
-      const call = await this.callsRepo.findOne({
+      let call = await this.callsRepo.findOne({
         where: { id: callId },
         relations: ['contact'],
       });
       if (!call) return null;
+
+      if (
+        call.vapiCallId &&
+        (!call.transcript || call.status === 'in-progress') &&
+        this.vapiService
+      ) {
+        call = await this.vapiService.syncCallFromVapi(call.id).catch(() => call!);
+      }
+
       return {
         threadId,
         agentKey: 'vapi',

@@ -15,6 +15,7 @@ import { ContactsModule } from '../contacts/contacts.module';
 import { AppointmentsModule } from '../appointments/appointments.module';
 import { WhatsappAdminSendService } from '../whatsapp/whatsapp-admin-send.service';
 import { TelegramCoreModule } from '../telegram/telegram-core.module';
+import { VapiModule } from '../vapi/vapi.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { TelegramCoreModule } from '../telegram/telegram-core.module';
     forwardRef(() => ContactsModule),
     forwardRef(() => AppointmentsModule),
     forwardRef(() => TelegramCoreModule),
+    forwardRef(() => VapiModule),
   ],
   providers: [MessagesService, WhatsappAdminSendService],
   controllers: [ConversationsController],
