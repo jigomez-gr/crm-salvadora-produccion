@@ -122,13 +122,13 @@ export const OFFICIAL_SERVICES: OfficialServiceConfig[] = [
     name: 'Baño de Gong y Meditación Sonora',
     aliases: /baño.*gong|gong|meditaci.*sonor|sonora/i,
     category: 'fixed_event',
-    scheduleSummary: 'sábado 21 de noviembre de 2026 de 18:00 a 20:00 (fecha confirmada)',
-    eventDate: new Date('2026-11-21T17:00:00.000Z'),
-    eventDateIso: '2026-11-21T17:00:00.000Z',
-    eventSpokenDate: 'sábado 21 de noviembre de 2026 de 18:00 a 20:00',
+    scheduleSummary: 'sábado 12 de diciembre de 2026 de 18:00 a 20:00 (Especial Cierre del Año · Sistema Inmunitario)',
+    eventDate: new Date('2026-12-12T17:00:00.000Z'),
+    eventDateIso: '2026-12-12T17:00:00.000Z',
+    eventSpokenDate: 'sábado 12 de diciembre de 2026 de 18:00 a 20:00',
     durationMinutes: 120,
     maxCapacity: 30,
-    priceInfo: '16€ por persona (14€ si vienes acompañado/a). En esta sesión mejoraremos el hígado',
+    priceInfo: '16€ por persona (14€ si eres alumno o vienes acompañado/a). Especial Cierre del Año · Especial Sistema Inmunitario',
   },
   {
     id: 'puja-gong',
@@ -646,8 +646,22 @@ export class VapiWebhookService {
         return `Para «${officialSvc.name}», la fecha actual es: ${spoken} [${dateIso}]. Precio: ${officialSvc.priceInfo}. Hay plazas disponibles y lista de reserva abierta. Ofréceselo al cliente para registrar sus datos y plaza.`;
       }
 
-      const activeEventDate = serviceEntity?.eventStartDate ? new Date(serviceEntity.eventStartDate) : officialSvc.eventDate;
-      const activeSpokenDate = serviceEntity?.eventDatesText || officialSvc.eventSpokenDate;
+      const nowMs = Date.now();
+      const dbEventDate = serviceEntity?.eventStartDate ? new Date(serviceEntity.eventStartDate) : null;
+      const dbDateIsFuture = Boolean(
+        dbEventDate && !Number.isNaN(dbEventDate.getTime()) && dbEventDate.getTime() >= nowMs - 3600_000,
+      );
+      const officialIsFuture = Boolean(
+        officialSvc.eventDate && officialSvc.eventDate.getTime() >= nowMs - 3600_000,
+      );
+      const useOfficialFuture = Boolean(dbEventDate && !dbDateIsFuture && officialIsFuture);
+
+      const activeEventDate = useOfficialFuture
+        ? officialSvc.eventDate
+        : dbEventDate || officialSvc.eventDate;
+      const activeSpokenDate = useOfficialFuture
+        ? officialSvc.eventSpokenDate
+        : serviceEntity?.eventDatesText || officialSvc.eventSpokenDate;
       const activeDateIso = activeEventDate ? activeEventDate.toISOString() : officialSvc.eventDateIso;
 
       // Check if user is asking for a day that genuinely conflicts with the event

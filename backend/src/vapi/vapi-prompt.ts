@@ -110,6 +110,7 @@ Bajo ninguna circunstancia reserves ni consultes citas ni des horarios.`;
       ? (gongSvc.textosinfechadefinitiva || 'fecha por confirmar')
       : (gongSvc?.eventDatesText || gongSvc?.scheduleText || 'Un sábado al mes de 18:00 a 20:00');
   const gongPrice = gongSvc?.price ? `${gongSvc.price}€` : getServicePrice(/baño.*gong|meditación sonora/i, '16€');
+  const gongTextoEspecifico = gongSvc?.textoespecifico || null;
   const constelSvc = input.services?.find((s) => /constelaci/i.test(s.name || ''));
   const constelDateText =
     constelSvc?.sinfechadefinitiva === 'S'
@@ -229,8 +230,8 @@ ${contacto ? `${contacto}\n` : ''}- Horario de apertura de clases: ${formatWeekl
   * Opciones: 1. Constelar / Asunto propio (${constelarPrice}) | 2. Participar / Representante (${participarPrice}).
   * Informa al llamante de la convocatoria (${constelDateText}) y tramita su plaza con "reservar_cita".
 - **Baños de Gong y Meditación Sonora** (Sesión vivencial mensual de 2 horas):
-  * Regla de periodicidad: Un sábado al mes (el último sábado de cada mes).
-  * Próxima fecha: **${gongDateText}** (${gongPrice}).
+  * Próxima fecha oficial: **${gongDateText}** (${gongPrice}).
+  ${gongTextoEspecifico ? `* INFORMACIÓN ESPECÍFICA ACTUALIZADA (OBLIGATORIO DECIR POR VOZ): "${gongTextoEspecifico}".` : ''}
   * Reservas provisionales: ¡SÍ se aceptan ya reservas provisionales de plaza para la próxima fecha!
 - **Puja de Gongs** (Noche sagrada de sonido de 11 horas):
   * Fecha: **dos encuentros  la primera puja es proximamente y la segunda en marzo 2027**.
