@@ -144,40 +144,6 @@ export class ServicesService implements OnModuleInit {
           ALTER TABLE services ADD COLUMN IF NOT EXISTS "textosinfechadefinitiva" text;
           ALTER TABLE services ADD COLUMN IF NOT EXISTS "sinpreciodefinitivo" character varying(1) DEFAULT 'N';
           ALTER TABLE services ADD COLUMN IF NOT EXISTS "textosinpreciodefinitivo" text;
-
-          UPDATE services SET 
-            "sinfechadefinitiva" = 'S', 
-            "textosinfechadefinitiva" = 'fecha por confirmar',
-            "sinpreciodefinitivo" = 'S',
-            "textosinpreciodefinitivo" = 'fecha por confirmar',
-            "eventDatesText" = 'fecha por confirmar',
-            "description" = 'Jornada sagrada femenina de empoderamiento, arquetipos, sanación de memorias, meditación, danza y autocuidado. Fecha por confirmar. Precio por confirmar.'
-          WHERE ("name" ILIKE '%mujeres%' OR "name" ILIKE '%femenino%') AND "eventDatesText" IS NULL;
-
-          UPDATE services SET 
-            "sinfechadefinitiva" = 'S', 
-            "textosinfechadefinitiva" = 'dos encuentros  la primera puja es proximamente y la segunda en marzo 2027',
-            "sinpreciodefinitivo" = 'S',
-            "textosinpreciodefinitivo" = 'El precio se determinará en función de las características del viaje y alojamiento.',
-            "eventDatesText" = 'dos encuentros  la primera puja es proximamente y la segunda en marzo 2027',
-            "description" = 'Evento vivencial de inmersión y transformación sonora durante toda la noche (11 horas continuas de sonido). Fechas: dos encuentros  la primera puja es proximamente y la segunda en marzo 2027. El precio se determinará en función de las características del viaje y alojamiento. Se aceptan reservas provisionales.'
-          WHERE "name" ILIKE '%puja%' AND "eventDatesText" IS NULL;
-
-          UPDATE services SET
-            "description" = 'Un sábado al mes. Sesión completa de 2 horas: preparación, baño de sonido envolvente con gongs y meditación integradora. Próxima sesión: Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h. Club Social Parque Granada, Calle Holanda 1 · Fuenlabrada. Aforo máximo: 30 personas. 16 € · 14 € alumnos o si vienes acompañado/a.',
-            "eventDatesText" = E'📅 Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h\n📍 Club Social Parque Granada, Calle Holanda 1 · Fuenlabrada (Junto al Metro Parque Europa)\n💛 16 € · 14 € alumnos o si vienes acompañado/a',
-            "scheduleText" = 'Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h',
-            "eventStartDate" = '2026-12-12T17:00:00.000Z',
-            "eventEndDate" = '2026-12-12T19:00:00.000Z',
-            "sinfechadefinitiva" = 'N',
-            "textosinfechadefinitiva" = NULL,
-            "flyerParticularUrl" = '/flyers/banogongparticular.jpg',
-            "flyerParticularPath" = 'public/flyers/banogongparticular.jpg',
-            "videoParticularUrl" = '/videos/Bano-de-Gong_particular.mp4',
-            "videoParticularPath" = 'public/videos/Bano-de-Gong_particular.mp4',
-            "textoespecifico" = E'🔔 *Baño de Gong · Especial Cierre del Año*\n✨ Especial Sistema Inmunitario'
-          WHERE ("name" ILIKE '%baño de gong%' OR "name" ILIKE '%meditación sonora%')
-            AND ("eventDatesText" IS NULL OR "sinfechadefinitiva" = 'S' OR "eventDatesText" ILIKE '%21 de Noviembre%');
         `);
       } catch (colErr) {
         console.warn('Auto-migration warning in services table:', colErr);
@@ -691,28 +657,6 @@ export class ServicesService implements OnModuleInit {
             s.weeklySchedule = null;
             updated = true;
           }
-        } else if (/mujeres|femenino/i.test(s.name)) {
-          if (!s.eventDatesText) {
-            s.sinfechadefinitiva = 'S';
-            s.textosinfechadefinitiva = 'fecha por confirmar';
-            s.sinpreciodefinitivo = 'S';
-            s.textosinpreciodefinitivo = 'fecha por confirmar';
-            s.eventDatesText = 'fecha por confirmar';
-            s.description =
-              'Jornada sagrada femenina de empoderamiento, arquetipos, sanación de memorias, meditación, danza y autocuidado. Fecha por confirmar. Precio por confirmar.';
-            updated = true;
-          }
-        } else if (/puja/i.test(s.name)) {
-          if (!s.eventDatesText) {
-            s.sinfechadefinitiva = 'S';
-            s.textosinfechadefinitiva = 'dos encuentros  la primera puja es proximamente y la segunda en marzo 2027';
-            s.sinpreciodefinitivo = 'S';
-            s.textosinpreciodefinitivo = 'el precio se determinara en funcion de las caracteristicas del viaje y alojamiento';
-            s.eventDatesText = 'dos encuentros  la primera puja es proximamente y la segunda en marzo 2027';
-            s.description =
-              'Evento vivencial de inmersión y transformación sonora durante toda la noche (11 horas continuas de sonido). Fechas: dos encuentros  la primera puja es proximamente y la segunda en marzo 2027. Precio: el precio se determinara en funcion de las caracteristicas del viaje y alojamiento.';
-            updated = true;
-          }
         }
         if (updated) {
           await this.serviceRepo.save(s);
@@ -1005,33 +949,6 @@ export class ServicesService implements OnModuleInit {
            OR name ILIKE '%orientales%';
       `).catch(() => null);
 
-      // Ensure Bienestar Experience points to bienestar_madrid.mp4 and does not require approval
-      await this.serviceRepo.query(`
-        UPDATE services 
-        SET "videoParticularUrl" = '/videos/bienestar_madrid.mp4',
-            "videoParticularPath" = 'media_base/videos/bienestar_madrid.mp4',
-            "requiresApproval" = false
-        WHERE name ILIKE '%bienestar%';
-      `).catch(() => null);
-
-      // Ensure Retiro de Ayuno videoParticularPath points to media_base/videos/ayunoterapeuticoparticular.mp4
-      await this.serviceRepo.query(`
-        UPDATE services 
-        SET "videoParticularUrl" = '/videos/ayunoterapeuticoparticular.mp4',
-            "videoParticularPath" = 'media_base/videos/ayunoterapeuticoparticular.mp4'
-        WHERE name ILIKE '%ayuno%' OR "videoParticularPath" LIKE '%ayunoterapeuticoparticular.mp4%';
-      `).catch(() => null);
-
-      // Ensure Constelaciones Familiares media and flyer if null
-      await this.serviceRepo.query(`
-        UPDATE services 
-        SET "videoParticularUrl" = '/videos/constelacionesparticular.mp4',
-            "videoParticularPath" = 'media_base/videos/constelacionesparticular.mp4',
-            "flyerParticularUrl" = '/flyers/constelaciones_familiares_particular.jpg',
-            "flyerParticularPath" = 'public/flyers/constelaciones_familiares_particular.jpg'
-        WHERE name ILIKE '%constelaci%' AND ("videoParticularUrl" IS NULL OR "flyerParticularUrl" IS NULL);
-      `).catch(() => null);
-
       // Ensure only Terapia Gestalt requires approval; Baño de Gong, Fin de Semana, Talleres, etc. do NOT require approval
       await this.serviceRepo.query(`
         UPDATE services 
@@ -1050,21 +967,6 @@ export class ServicesService implements OnModuleInit {
         UPDATE services 
         SET "requiresApproval" = false
         WHERE name ILIKE '%fin de semana%' OR name ILIKE '%gong%' OR name ILIKE '%taller%';
-      `).catch(() => null);
-
-      // Ensure Bienestar Experience allowedModalities is in_person only
-      await this.serviceRepo.query(`
-        UPDATE services 
-        SET "allowedModalities" = '["in_person"]'::jsonb
-        WHERE name ILIKE '%bienestar%';
-      `).catch(() => null);
-
-      // Ensure Bienestar Experience price is 19.99 and description matches across all database tables
-      await this.serviceRepo.query(`
-        UPDATE services 
-        SET price = '19.99',
-            description = replace(replace(description, 'Precio: 25€', 'Precio: 19.99€'), '25€', '19.99€')
-        WHERE name ILIKE '%bienestar%' AND (price = '25.00' OR price = '25' OR price IS NULL OR description LIKE '%25€%');
       `).catch(() => null);
 
       await this.serviceRepo.query(`
@@ -2324,8 +2226,12 @@ export class ServicesService implements OnModuleInit {
           res.redirect(302, service.videoParticularUrl);
           return;
         }
-        if (service.videoParticularUrl && service.videoParticularUrl.startsWith('/')) {
+        if (service.videoParticularUrl && service.videoParticularUrl.startsWith('/') && !service.videoParticularUrl.includes('/api/services/')) {
           res.redirect(302, `https://salvadora.jigretera.com${service.videoParticularUrl}`);
+          return;
+        }
+        if (service.name.toLowerCase().includes('gong')) {
+          res.redirect(302, 'https://salvadora.jigretera.com/videos/Bano-de-Gong_particular.mp4');
           return;
         }
       } else if (normalizedSlot.includes('flyer')) {
