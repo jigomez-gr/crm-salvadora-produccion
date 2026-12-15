@@ -7,6 +7,8 @@ import { ZadarmaSmsLog } from '../sms/zadarma-sms-log.entity';
 import { Contact } from '../common/entities/contact.entity';
 import { MessagesService } from './messages.service';
 import { ConversationsController } from './conversations.controller';
+import { UnreadDailyReportService } from './unread-daily-report.service';
+import { OpenRouterService } from '../agents/openrouter.service';
 import { AuthModule } from '../auth/auth.module';
 import { YCloudModule } from '../whatsapp/ycloud.module';
 import { AgentsConfigModule } from '../agents/agents-config.module';
@@ -32,8 +34,8 @@ import { VapiModule } from '../vapi/vapi.module';
     forwardRef(() => TelegramCoreModule),
     forwardRef(() => VapiModule),
   ],
-  providers: [MessagesService, WhatsappAdminSendService],
+  providers: [MessagesService, WhatsappAdminSendService, OpenRouterService, UnreadDailyReportService],
   controllers: [ConversationsController],
-  exports: [MessagesService, WhatsappAdminSendService],
+  exports: [MessagesService, WhatsappAdminSendService, UnreadDailyReportService],
 })
 export class ConversationsModule {}
