@@ -167,7 +167,7 @@ export class UpdateAgentConfigDto {
   // top of the internal hardened prompt as a subordinate section.
   @IsOptional()
   @IsString()
-  @MaxLength(4000)
+  @MaxLength(20000)
   customInstructions?: string;
 
   @IsOptional()
