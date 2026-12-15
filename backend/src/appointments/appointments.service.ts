@@ -1826,6 +1826,17 @@ export class AppointmentsService implements OnModuleInit {
           `
           : '';
 
+        const howToArriveVideoUrl = 'https://salvadora.jigretera.com/videos/como-llegar-escuela-whatsapp.mp4';
+        const howToArriveVideoTitle = 'Vídeo explicativo: cómo llegar el primer día de clase a la Escuela de Yoga Salvadora Conesa';
+        const howToArriveSectionHtml = isVirtual
+          ? ''
+          : `
+            <div style="background-color: #fdf2f4; border: 1px solid #e5b8c2; padding: 14px 16px; border-radius: 8px; margin: 18px 0; text-align: center;">
+              <p style="margin: 0 0 8px 0; color: #800020; font-weight: bold; font-size: 14px;">📍 ${howToArriveVideoTitle}</p>
+              <a href="${howToArriveVideoUrl}" target="_blank" rel="noopener noreferrer" style="background-color: #800020; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 13px;">🎬 Ver / descargar vídeo de cómo llegar</a>
+            </div>
+          `;
+
         emailHtml = `
           <div style="font-family: Arial, sans-serif; color: #1f2937; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 10px; padding: 24px; background-color: #ffffff;">
             <div style="text-align: center; margin-bottom: 20px; border-bottom: 1px solid #f3f4f6; padding-bottom: 16px;">
@@ -1853,6 +1864,7 @@ export class AppointmentsService implements OnModuleInit {
             </div>
 
             ${reminderSectionHtml}
+            ${howToArriveSectionHtml}
 
             <p style="font-size: 13px; color: #6b7280; margin-top: 20px; border-top: 1px solid #f3f4f6; padding-top: 14px;">Si necesitas consultar, cancelar o cambiar cualquier detalle, puedes responder directamente a este correo o escribirnos por WhatsApp al <strong>695 172 625</strong>.</p>
             <p style="margin-top: 12px; font-weight: bold; color: #374151;">${isProvisional ? '¡Tu plaza prioritaria queda asegurada y te avisaremos en cuanto se confirme la fecha definitiva!' : '¡Te esperamos!'}</p>
@@ -1876,14 +1888,18 @@ export class AppointmentsService implements OnModuleInit {
             ? `\n💶 *Importe:* ${appt.price} €`
             : '';
 
+        const howToArriveWhatsApp = isVirtual
+          ? ''
+          : `\n\n🎬 *${howToArriveVideoTitle}:* ${howToArriveVideoUrl}`;
+
         if (isProvisional) {
           chatMessageText = isSinFecha
-            ? `¡Hola ${contact.name || ''}! Te confirmamos que tu *reserva de plaza prioritaria* para *${appt.service}* ha quedado formalizada.\n\n⚠️ *Aviso importante:* Convocatoria con fecha tentativa/provisional. Te avisaremos personalmente en cuanto se confirme la fecha y hora definitivas.\n\n📅 *Fecha orientativa:* ${formattedDate}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}\n\n¡Muchas gracias! Tu plaza prioritaria queda asegurada.`
-            : `¡Hola ${contact.name || ''}! Te confirmamos que tu *reserva de plaza prioritaria* para *${appt.service}* ha quedado formalizada.\n\n⚠️ *Aviso importante:* Convocatoria con fecha tentativa/provisional. Te avisaremos personalmente en cuanto se confirme la fecha y hora definitivas.\n\n📅 *Fecha provisional:* ${formattedDate}\n⏰ *Horario orientativo:* ${formattedTime}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}\n\n¡Muchas gracias! Tu plaza prioritaria queda asegurada.`;
+            ? `¡Hola ${contact.name || ''}! Te confirmamos que tu *reserva de plaza prioritaria* para *${appt.service}* ha quedado formalizada.\n\n⚠️ *Aviso importante:* Convocatoria con fecha tentativa/provisional. Te avisaremos personalmente en cuanto se confirme la fecha y hora definitivas.\n\n📅 *Fecha orientativa:* ${formattedDate}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}${howToArriveWhatsApp}\n\n¡Muchas gracias! Tu plaza prioritaria queda asegurada.`
+            : `¡Hola ${contact.name || ''}! Te confirmamos que tu *reserva de plaza prioritaria* para *${appt.service}* ha quedado formalizada.\n\n⚠️ *Aviso importante:* Convocatoria con fecha tentativa/provisional. Te avisaremos personalmente en cuanto se confirme la fecha y hora definitivas.\n\n📅 *Fecha provisional:* ${formattedDate}\n⏰ *Horario orientativo:* ${formattedTime}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}${howToArriveWhatsApp}\n\n¡Muchas gracias! Tu plaza prioritaria queda asegurada.`;
         } else {
           chatMessageText = isSinFecha
-            ? `¡Hola ${contact.name || ''}! Te confirmamos que tu cita para *${appt.service}* ha quedado formalizada.\n\n📅 *Fecha:* ${formattedDate}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}\n\n¡Muchas gracias y nos vemos pronto!`
-            : `¡Hola ${contact.name || ''}! Te confirmamos que tu cita para *${appt.service}* ha quedado formalizada.\n\n📅 *Fecha:* ${formattedDate}\n⏰ *Hora:* ${formattedTime}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}\n\n¡Muchas gracias y nos vemos pronto!`;
+            ? `¡Hola ${contact.name || ''}! Te confirmamos que tu cita para *${appt.service}* ha quedado formalizada.\n\n📅 *Fecha:* ${formattedDate}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}${howToArriveWhatsApp}\n\n¡Muchas gracias y nos vemos pronto!`
+            : `¡Hola ${contact.name || ''}! Te confirmamos que tu cita para *${appt.service}* ha quedado formalizada.\n\n📅 *Fecha:* ${formattedDate}\n⏰ *Hora:* ${formattedTime}\n📍 *Modalidad:* ${locationWhatsApp}\n👤 *Responsable:* ${effectiveManager}${priceWhatsApp}${textoEspecificoWhatsApp}${reminderWhatsApp}${howToArriveWhatsApp}\n\n¡Muchas gracias y nos vemos pronto!`;
         }
       } else if (decision === 'reschedule_requested') {
         const reasonText =

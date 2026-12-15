@@ -2469,6 +2469,8 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
       🎬 *Consultar / Descargar el vídeo de la Actividad:* <URL_DEL_VIDEO>
     - Si la actividad dispone de flyer:
       📄 *Consultar / Descargar el Flyer de la Actividad:* <URL_DEL_FLYER>
+    - SIEMPRE que muestres URLs de información o confirmación de una cita/reserva presencial, añade también esta línea fija para que el alumno pueda descargar el vídeo de cómo llegar:
+      🎬 *Vídeo explicativo: cómo llegar el primer día de clase a la Escuela de Yoga Salvadora Conesa:* https://salvadora.jigretera.com/videos/como-llegar-escuela-whatsapp.mp4
   * REGLAS DE PRELACIÓN Y DESPLIEGUE:
     - VÍDEO: Si existe vídeo particular para la actividad, se muestra ese. Si no hay vídeo particular pero hay vídeo general, se muestra el vídeo general. Si NO existe ni vídeo particular ni vídeo general, NO se saca ningún mensaje ni enlace de vídeo.
     - FLYER: Si existe flyer particular para la actividad, se muestra ese. Si no hay flyer particular pero hay flyer general, se muestra el flyer general. Si NO existe ni flyer particular ni flyer general, NO se saca ningún mensaje ni enlace de flyer.
@@ -2545,9 +2547,9 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
 - REGLA ESTRICTA DE FECHAS PASADAS, PERIODICIDAD, "PRÓXIMAMENTE", PRECIOS VARIABLES Y RESERVAS PROVISIONALES (OBLIGATORIA):
   1. PROHIBICIÓN ABSOLUTA DE OFRECER FECHAS PASADAS:
      - NUNCA, bajo ninguna circunstancia, respondas ofreciendo una fecha o sesión que ya haya transcurrido respecto a la fecha actual (hoy es ${now}).
-  2. ACTIVIDADES CON REGLA DE RECURRENCIA (EJ. BAÑO DE GONG):
-     - Para el Baño de Gong y Meditación Sonora, la regla oficial es que se celebra EL ÚLTIMO SÁBADO DE CADA MES (de 18:00 a 20:00).
-     - Si la fecha de un mes ya ha pasado (como el sábado 26 de septiembre de 2026), debes suponer y ofrecer directamente la sesión del último sábado del mes siguiente: en este caso, el SÁBADO 31 DE OCTUBRE DE 2026 (de 18:00 a 20:00).
+  2. ACTIVIDADES CON FECHA PROGRAMADA EN EL CATÁLOGO (EJ. BAÑO DE GONG):
+     - Usa SIEMPRE la fecha exacta y el texto específico configurados en el catálogo para el servicio (por ejemplo, si el catálogo indica "Sábado 12 de diciembre de 2026, de 18:00 a 20:00 h", informa exactamente esa fecha y horario, junto con su 'textoespecifico').
+     - Nunca asumas otra fecha ni apliques reglas de "último sábado" si el catálogo ya tiene una fecha concreta futura.
   3. ACTIVIDADES SIN REGLA DE RECURRENCIA:
      - Si la fecha de un evento o actividad ha transcurrido o no está fijada y NO existe una regla de periodicidad, debes responder que tendrá lugar "próximamente" (fechas próximamente por confirmar).
   4. PRECIO VARIABLE O NO DEFINIDO:
