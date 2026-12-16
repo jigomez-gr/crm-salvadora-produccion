@@ -7,6 +7,14 @@ export function resolvePublicMediaUrl(url?: string | null, path?: string | null)
   const target = (url || '').trim() || (path || '').trim();
   if (!target) return null;
   if (/^https?:\/\//i.test(target)) return target;
+  const crmBaseUrl = (
+    process.env.APP_URL ||
+    process.env.BACKEND_URL ||
+    'https://crm-salvadoraconesa.jigretera.com'
+  ).replace(/\/$/, '');
+  if (target.startsWith('/api/')) {
+    return `${crmBaseUrl}${target}`;
+  }
   if (target.startsWith('public/')) {
     return `https://salvadora.jigretera.com/${target.replace(/^public\//, '')}`;
   }
