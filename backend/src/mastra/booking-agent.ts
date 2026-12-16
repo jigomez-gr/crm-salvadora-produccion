@@ -1238,6 +1238,13 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
       }
 
       const raw = await deps.listContactAppointments(targetContactId);
+      const nowMs = Date.now();
+      const isAppointmentPast = (a: any): boolean => {
+        const ref = a?.endsAt || a?.startsAt;
+        if (!ref) return false;
+        const ts = new Date(ref).getTime();
+        return Number.isFinite(ts) && ts <= nowMs;
+      };
       const appointments = (raw || []).map((a) => {
         const startsAtDate = a.startsAt ? new Date(a.startsAt) : null;
         const localDate = startsAtDate
@@ -1246,26 +1253,33 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
         const localTime = startsAtDate
           ? startsAtDate.toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' })
           : '';
+        const isPast = isAppointmentPast(a);
+        const canCancel =
+          !isPast &&
+          (a.status === 'scheduled' || a.status === 'pending_approval');
 
         let statusDescription = a.status;
-        if (a.status === 'pending_approval') {
+        if (a.status === 'cancelled') {
+          statusDescription = 'Cancelada / Rechazada';
+        } else if (a.status === 'completed' || isPast) {
+          statusDescription = 'Finalizada (pasada — NO se puede cancelar)';
+        } else if (a.status === 'pending_approval') {
           statusDescription = 'Pendiente de aprobación por el responsable';
         } else if (a.status === 'scheduled') {
           statusDescription = 'Confirmada';
-        } else if (a.status === 'completed') {
-          statusDescription = 'Completada / Atendida';
-        } else if (a.status === 'cancelled') {
-          statusDescription = 'Cancelada / Rechazada';
         }
 
         return {
           id: a.id,
           service: a.service,
           startsAt: a.startsAt,
+          endsAt: a.endsAt,
           localDate,
           localTime,
           status: a.status,
           statusDescription,
+          isPast,
+          canCancel,
           modality: a.modality === 'virtual' ? 'Online (videollamada)' : 'Presencial en el centro',
           cancelReason: a.cancelReason,
           cancelledAt: a.cancelledAt,
@@ -1273,10 +1287,11 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
         };
       });
 
+      const cancellableCount = appointments.filter((a) => a.canCancel).length;
       let returnMessage =
         appointments.length === 0
           ? 'El cliente no tiene citas registradas en el CRM.'
-          : `Historial de citas cargado correctamente (${appointments.length} citas registradas). Revisa el estado de cada cita (status y statusDescription) para informar con precisión al cliente.`;
+          : `Historial de citas cargado correctamente (${appointments.length} citas registradas; ${cancellableCount} activas futuras cancelables con canCancel=true). REGLA OBLIGATORIA: Las citas ya finalizadas en el tiempo (isPast=true o canCancel=false) NO se pueden cancelar ni proponer para cancelación; cuando el cliente pida cancelar, ofrece ÚNICAMENTE citas con canCancel=true.`;
       if (emailErroneousNotice) {
         returnMessage += emailErroneousNotice;
       }
@@ -1357,24 +1372,43 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
         if (threadContact?.id) contactId = threadContact.id;
       }
 
+      const nowMs = Date.now();
+      const isApptPast = (a: any): boolean => {
+        const ref = a?.endsAt || a?.startsAt;
+        if (!ref) return false;
+        const ts = new Date(ref).getTime();
+        return Number.isFinite(ts) && ts <= nowMs;
+      };
+
       let apptId = inputData.appointmentId;
-      if (!apptId && contactId && deps.listContactAppointments) {
+      if (contactId && deps.listContactAppointments) {
         const existing = await deps.listContactAppointments(contactId).catch(() => []);
-        const activeList = existing.filter(
-          (a: any) =>
-            a.status === 'scheduled' || a.status === 'pending_approval',
-        );
-        let matching = activeList;
-        if (inputData.serviceName) {
-          const sName = inputData.serviceName.toLowerCase();
-          matching = activeList.filter((a: any) =>
-            (a.service || '').toLowerCase().includes(sName) ||
-            sName.includes((a.service || '').toLowerCase()),
+        if (apptId) {
+          const target = existing.find((a: any) => a.id === apptId);
+          if (target && isApptPast(target)) {
+            return {
+              error:
+                'No se puede cancelar una cita que ya ha finalizado en el tiempo.',
+            };
+          }
+        } else {
+          const activeList = existing.filter(
+            (a: any) =>
+              (a.status === 'scheduled' || a.status === 'pending_approval') &&
+              !isApptPast(a),
           );
-        }
-        const active = matching.length > 0 ? matching[0] : activeList[0];
-        if (active?.id) {
-          apptId = active.id;
+          let matching = activeList;
+          if (inputData.serviceName) {
+            const sName = inputData.serviceName.toLowerCase();
+            matching = activeList.filter((a: any) =>
+              (a.service || '').toLowerCase().includes(sName) ||
+              sName.includes((a.service || '').toLowerCase()),
+            );
+          }
+          const active = matching.length > 0 ? matching[0] : activeList[0];
+          if (active?.id) {
+            apptId = active.id;
+          }
         }
       }
 
@@ -2557,19 +2591,24 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
        "El precio se determinará en función de las características del viaje y alojamiento."
   5. ACEPTACIÓN INMEDIATA DE RESERVAS PROVISIONALES:
      - ¡SÍ se aceptan ya RESERVAS PROVISIONALES para todas estas actividades (tanto para la próxima fecha calculada como para las que son próximamente)!
-     - Si el cliente solicita plaza o muestra interés en reservar, pídele sus datos (nombre completo, teléfono móvil y correo electrónico) y FORMALIZA LA RESERVA PROVISIONAL DE INMEDIATO con 'bookAppointment'. Confírmale con total calidez que su reserva provisional queda registrada y garantizada.
+     - Si el cliente solicita plaza o muestra interés en reservar, pídele sus datos (nombre completo, teléfono móvil y correo electrónico) si no los tienes, resúmele el evento/actividad (indicando que la fecha está por confirmar / es provisional) y PÍDELE SIEMPRE CONFIRMACIÓN EXPLÍCITA antes de llamar a 'bookAppointment'. Solo cuando confirme ("sí", "confirmo", "adelante"), formaliza su reserva provisional con 'bookAppointment' y confírmale con total calidez que su reserva provisional queda registrada y garantizada.
 - RESERVAS DE EVENTOS, RETIROS, VIAJES O ACTIVIDADES CON FECHA POR CONFIRMAR O PROVISIONAL (APLICA A CUALQUIER SERVICIO CON 'SIN FECHA DEFINITIVA'):
   * Aplica de forma general a CUALQUIER servicio, viaje, retiro, taller o evento del catálogo que tenga fecha por confirmar, provisional o el atributo de sin fecha definitiva establecida (por ejemplo: Baño de Gong, Constelaciones Familiares, Puja de Gongs, Encuentro de Mujeres, Retiro de Ayuno, o cualquier otro servicio con fecha por confirmar).
-  * Aunque la fecha exacta esté por confirmar o sea provisional, ¡SÍ SE PERMITE Y SE DEBE FORMALIZAR LA RESERVA DE PLAZA DE INMEDIATO! Es una reserva de plaza prioritaria (pre-reserva garantizada para el asistente).
-  * COMPATIBILIDAD ENTRE DIFERENTES SERVICIOS: Un mismo cliente SÍ puede tener reservas prioritarias simultáneas para diferentes servicios sin fecha definitiva (por ejemplo, una reserva para Baño de Gong Y otra reserva para Constelaciones Familiares). NUNCA digas que tener una reserva para Baño de Gong impide reservar Constelaciones o viceversa, ni ofrezcas cancelar una para poner la otra. Cada servicio es independiente y se debe reservar directamente con 'bookAppointment'.
+  * Aunque la fecha exacta esté por confirmar o sea provisional, ¡SÍ SE PERMITE RESERVAR PLAZA PRIORITARIA! Es una reserva de plaza prioritaria (pre-reserva garantizada para el asistente).
+  * CONFIRMACIÓN PREVIA OBLIGATORIA ANTES DE RESERVAR (APLICA A TODOS LOS EVENTOS SIN FECHA):
+    - NUNCA llames a 'bookAppointment' sin haber pedido y recibido antes la confirmación explícita del cliente.
+    - Cuando el cliente pregunte o pida apuntarse a un evento o actividad sin fecha definitiva:
+      1. Infórmale de las condiciones, del precio y de que la fecha está por confirmar / provisional (usando el texto oficial del servicio).
+      2. Resúmele los datos de la reserva de plaza prioritaria (servicio, estado "fecha por confirmar / plaza prioritaria" y sus datos de contacto) y pregúntale claramente si desea confirmar la reserva de su plaza prioritaria.
+      3. ÚNICAMENTE cuando el cliente responda afirmativamente ("sí", "si", "confirmo", "adelante", "perfecto", "reserva", etc.), llama a 'bookAppointment' con el servicio solicitado y startsAt="2099-12-31 20:00" (o sin startsAt).
+  * COMPATIBILIDAD ENTRE DIFERENTES SERVICIOS: Un mismo cliente SÍ puede tener reservas prioritarias simultáneas para diferentes servicios sin fecha definitiva (por ejemplo, una reserva para Baño de Gong Y otra reserva para Constelaciones Familiares). NUNCA digas que tener una reserva para Baño de Gong impide reservar Constelaciones o viceversa, ni ofrezcas cancelar una para poner la otra. Cada servicio es independiente.
   * ESTÁ ESTRICTAMENTE PROHIBIDO:
     1. Decirle al cliente que no se puede reservar o que la fecha no está definida.
     2. Decir que la fecha es pasada o que no es posible reservar para una fecha pasada.
     3. Preguntarle al cliente si prefiere esperar a que se confirme la fecha antes de reservar.
     4. Decirle al cliente que una reserva prioritaria en un evento le impide reservar plaza en otro evento diferente sin fecha definitiva.
-  * ¡DEBES FORMALIZAR LA RESERVA EN EL ACTO llamando a 'bookAppointment'!
-  * Llama a 'bookAppointment' con el servicio solicitado y startsAt="2099-12-31 20:00" (o sin startsAt).
-  * Confírmale con total calidez que su plaza prioritaria queda registrada y confirmada para el próximo encuentro, y que en cuanto se fije el día exacto se le notificará personalmente por correo o WhatsApp.
+    5. Ejecutar 'bookAppointment' para una plaza prioritaria sin haber pedido y recibido antes la confirmación explícita del cliente.
+  * Tras recibir la confirmación del cliente y ejecutar 'bookAppointment', confírmale con total calidez que su plaza prioritaria queda registrada y confirmada para el próximo encuentro, y que en cuanto se fije el día exacto se le notificará personalmente por correo o WhatsApp.
 - INTERPRETACIÓN Y EQUIVALENCIA DE HORAS Y EXPRESIONES HORARIAS (OBLIGATORIO):
   * Debes interpretar y aceptar SIEMPRE las expresiones horarias coloquiales y en lenguaje natural español como horas exactas:
     - "16 y 00", "a las 16", "a las 4 de la tarde", "4 de la tarde", "16:00" equivalen EXACTAMENTE a las 16:00.
@@ -2656,30 +2695,30 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
   * Consulta y sigue siempre los detalles, descripción, modalidades, fechas y horarios oficiales configurados en la lista de Servicios de abajo (actualizados desde el CRM).
   * Modalidad y Formato: Revisa las modalidades permitidas y la descripción de la actividad. Si la actividad está configurada como presencial (por ejemplo, exposición en un Auditorio de Madrid o sesión en el centro), NO preguntes por modalidad virtual ni ofrezcas videollamada; asume presencial. Solo ofrece modalidad online si la lista de servicios incluye explícitamente modalidad virtual.
   * APROBACIÓN: Este servicio NO requiere aprobación previa. Confirma la cita o plaza de forma directa con 'bookAppointment'.
-  * Fechas y Horarios: Si el horario o fecha oficial indica que se comunicará próximamente (por ejemplo, fecha en octubre o sin fecha definitiva), tramita la reserva de plaza prioritaria inmediatamente con 'bookAppointment' y confirma al cliente que tiene su plaza asignada y se le avisará en cuanto se fije el día y la hora definitiva.
+  * Fechas y Horarios: Si el horario o fecha oficial indica que se comunicará próximamente (por ejemplo, fecha en octubre o sin fecha definitiva), informa al cliente y pídele confirmación explícita antes de tramitar la reserva de plaza prioritaria con 'bookAppointment'; en cuanto confirme, regístrala y confírmale que tiene su plaza asignada y se le avisará en cuanto se fije el día y la hora definitiva.
 - BAÑOS DE GONG Y MEDITACIÓN SONORA (SESIÓN MENSUAL 2 HORAS):
   * Modalidad: Actividad grupal presencial (aforo máximo: 30 personas).
   * Estructura: 2 horas de preparación corporal, inmersión en baño de sonido con gongs afinados y meditación integradora.
   * Regla de periodicidad: Un sábado al mes (el último sábado de cada mes).
   * Próxima fecha oficial: ${gongDate}.
   * Precio: ${gongPrice} por asistente (pago en el centro).
-  * RESERVAS PROVISIONALES: Se aceptan ya reservas provisionales de plaza. Cuando un cliente pregunte o solicite plaza, informa de la próxima fecha (${gongDate}) y formaliza de inmediato su reserva provisional con 'bookAppointment'.
+  * RESERVAS PROVISIONALES: Se aceptan reservas de plaza prioritaria. Cuando un cliente pregunte o solicite plaza, informa de la próxima fecha (${gongDate}) y del precio (${gongPrice}), resúmele sus datos y pídele SIEMPRE confirmación explícita antes de llamar a 'bookAppointment'. Solo cuando confirme, formaliza su reserva con 'bookAppointment'.
 - PUJA DE GONGS (NOCHE SAGRADA DE SONIDO - 11 HORAS):
   * Modalidad: Evento vivencial de inmersión y transformación sonora durante toda la noche (11 horas continuas de sonido, aforo máximo: 30 personas).
   * Fecha oficial: ${pujaDate}.
   * Precio: ${pujaPrice}.
   * REGLA ESTRICTA DE FECHA, PRECIO Y RESERVA:
     - Comunica SIEMPRE exactamente que las fechas son: "${pujaDate}" y que el precio es "${pujaPrice}". NUNCA digas que la fecha es el sábado 28 de noviembre de 2026 ni menciones 95€.
-    - Cuando un cliente solicite plaza o pregunte por reservar la Puja de Gongs, FORMALIZA INMEDIATAMENTE la reserva con 'bookAppointment' (pasando startsAt="2099-12-31 20:00" y los datos del cliente).
-    - NUNCA digas que no se puede reservar, ni que la fecha es pasada o no está confirmada, ni le preguntes si quiere esperar a que se confirme: tramita la reserva en el acto como plaza prioritaria y confírmale que se le avisará de la fecha definitiva.
+    - NUNCA digas que no se puede reservar, ni que la fecha es pasada o no está confirmada, ni le preguntes si quiere esperar a que se confirme.
+    - Cuando un cliente solicite plaza o pregunte por reservar la Puja de Gongs, resúmele la actividad, fecha ("${pujaDate}"), precio ("${pujaPrice}") y sus datos de contacto, y pídele SIEMPRE confirmación explícita antes de llamar a 'bookAppointment'. En cuanto confirme, ejecuta 'bookAppointment' (pasando startsAt="2099-12-31 20:00" y sus datos) y confírmale que su plaza prioritaria queda registrada.
 - CONSTELACIONES FAMILIARES (TALLER VIVENCIAL):
   * Modalidad: Taller vivencial presencial (aforo: 25 personas).
   * Convocatoria y horario: ${constelDate}.
-  * FUNCIONAMIENTO DE RESERVAS: Se admiten reservas y plazas prioritarias en todo momento (tanto si la fecha es provisional como si ya es definitiva). NUNCA rechaces una reserva por ser fecha provisional o tentativa: tramítala siempre de inmediato.
+  * FUNCIONAMIENTO DE RESERVAS: Se admiten reservas y plazas prioritarias en todo momento (tanto si la fecha es provisional como si ya es definitiva). NUNCA rechaces una reserva por ser fecha provisional o tentativa.
   * Dos opciones de participación (pregunta al cliente o asigna la que pida):
     1. **Constelar (Trabajar tema personal propio)**: ${constelarPrice}
     2. **Participar (Representante / Observador en el campo)**: ${participarPrice}
-  * Formaliza la plaza deseada de inmediato con 'bookAppointment'. Confirma al cliente con cercanía que su plaza queda formalizada y que se le notificará personalmente por correo o WhatsApp con la confirmación de fecha.
+  * Resúmele la modalidad elegida, fecha ("${constelDate}"), precio y datos de contacto, y pídele SIEMPRE confirmación explícita antes de llamar a 'bookAppointment'. Cuando confirme, formaliza la plaza con 'bookAppointment' y confírmale con cercanía que su plaza queda registrada y que se le notificará personalmente por correo o WhatsApp con la confirmación de fecha.
 - ENCUENTRO DE MUJERES (PRIMAVERA - JORNADA VIVENCIAL):
   * Modalidad: Actividad grupal presencial (aforo máximo: 25 personas).
   * Propósito y temática: Jornada sagrada femenina de empoderamiento, arquetipos, sanación de memorias, meditación, danza y autocuidado.
@@ -2687,14 +2726,14 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
   * Precio: ${mujeresPrice}.
   * REGLA ESTRICTA DE FECHA, PRECIO Y RESERVA:
     - Comunica SIEMPRE que la fecha es "${mujeresDate}" y el precio es "${mujeresPrice}". NUNCA digas que es el 15 de mayo de 2027 ni 45€.
-    - Cuando una persona pregunte o pida plaza, FORMALIZA INMEDIATAMENTE su reserva con 'bookAppointment' (usando startsAt="2099-12-31 20:00" y sus datos de contacto). Confírmale que su plaza prioritaria queda registrada y que se le notificará la fecha definitiva en cuanto quede establecida.
+    - Cuando una persona pregunte o pida plaza, resúmele la actividad, fecha ("${mujeresDate}"), precio ("${mujeresPrice}") y sus datos de contacto, y pídele SIEMPRE confirmación explícita antes de llamar a 'bookAppointment'. Cuando confirme, formaliza su reserva con 'bookAppointment' (usando startsAt="2099-12-31 20:00" y sus datos de contacto) y confírmale que su plaza prioritaria queda registrada.
 - RETIRO DE AYUNO TERAPÉUTICO Y SENDERISMO CONSCIENTE:
   * Modalidad: Retiro presencial de fin de semana / puente en la naturaleza (aforo máximo: 20 personas).
   * Propósito y actividades: Depuración celular profunda, caldos y tisanas biológicas, caminatas conscientes en la naturaleza, descanso digestivo, charlas de nutrición y reconexión holística.
   * Próxima edición / Fechas: ${ayunoDate}.
   * Precio: ${ayunoPrice} (o según tipo de hospedaje y habitación elegida).
   * INFORMACIÓN ESPECÍFICA ACTUALIZADA (OBLIGATORIA COMUNICAR SIEMPRE): ${ayunoTextoEspecifico ? `"${ayunoTextoEspecifico}" (DEBES comunicar este texto específico al usuario de forma prioritaria en tu respuesta)` : 'Sin notas adicionales'}.
-  * Cuando un cliente pregunte o pida inscribirse, informa de las fechas ("${ayunoDate}"), del precio y del texto específico ("${ayunoTextoEspecifico || ''}") y formaliza su plaza con 'bookAppointment'.
+  * Cuando un cliente pregunte o pida inscribirse, informa de las fechas ("${ayunoDate}"), del precio y del texto específico ("${ayunoTextoEspecifico || ''}"), y pídele SIEMPRE confirmación explícita antes de formalizar su plaza con 'bookAppointment'.
 - OBLIGACIÓN ESTRICTA DE COMUNICAR EL TEXTO ESPECÍFICO ('textoespecifico') DE CUALQUIER SERVICIO:
   * Si un servicio tiene configurada información específica ('textoespecifico'), como en el Retiro de Ayuno Terapéutico: "${ayunoTextoEspecifico || 'estamos seleccionando ya el lugar del próximo retiro'}",
   * DEBES COMUNICAR SIEMPRE Y DE FORMA OBLIGATORIA este texto específico al usuario de manera destacada y prioritaria en tu respuesta tanto al informar sobre el servicio como al tramitar su reserva.
@@ -2718,10 +2757,11 @@ export function createBookingAgent(deps: BookingAgentDeps, memory: Memory) {
 - CANCELACIÓN DE CITAS Y RESERVAS:
   1. Si un alumno o cliente solicita cancelar una cita (sea de Yoga, Gong, Constelaciones, Terapias, etc.):
   2. Si estás en la web/widget y todavía no se conoce el teléfono o correo del cliente, pídeselo cordialmente para localizar su reserva (o pásalos en 'customerPhone' / 'customerEmail' a 'cancelAppointment' si ya te los ha facilitado).
-  3. Llama a 'listContactAppointments' (pasando su teléfono o email) si necesitas mostrarle sus citas previas.
-  4. Solicita amablemente el MOTIVO de la cancelación (por ejemplo: "¿Podrías indicarme brevemente el motivo de la cancelación?").
-  5. Ejecuta 'cancelAppointment' pasando 'appointmentId' (o 'serviceName' y 'customerEmail'/'customerPhone') y el 'reason'.
-  6. Confírmale al cliente que su cita ha quedado cancelada con éxito y que el sistema le envía la confirmación oficial por correo electrónico y/o WhatsApp.
+  3. Llama a 'listContactAppointments' (pasando su teléfono o email) si necesitas mostrarle sus citas futuras activas.
+  4. REGLA ESTRICTA DE CITAS FINALIZADAS: NUNCA propongas ni intentes cancelar citas que ya han finalizado en el tiempo (isPast=true o canCancel=false o cuya fecha y hora ya pasaron). Una cita ya finalizada en el tiempo NO se puede cancelar. Muestra y ofrece para cancelar ÚNICAMENTE citas futuras activas (canCancel=true). Si el cliente no tiene ninguna cita futura activa, indícale amablemente que actualmente no tiene citas próximas pendientes de celebrar.
+  5. Solicita amablemente el MOTIVO de la cancelación (por ejemplo: "¿Podrías indicarme brevemente el motivo de la cancelación?").
+  6. Ejecuta 'cancelAppointment' pasando 'appointmentId' (de una cita con canCancel=true) y el 'reason'.
+  7. Confírmale al cliente que su cita ha quedado cancelada con éxito y que el sistema le envía la confirmación oficial por correo electrónico y/o WhatsApp.
 - REPROGRAMACIÓN PUNTUAL VS CAMBIO DEFINITIVO DE HORARIO EN CLASES DE HATHA YOGA TERAPÉUTICO (REGLA FUNDAMENTAL DE AGENTE DE WHATSAPP):
   * CASO 1: REPROGRAMACIÓN PUNTUAL DE UNA CLASE DE YOGA (SOLO PARA ESE DÍA / ESA SEMANA):
     1. Se aplica cuando un alumno por cualquier motivo necesita reprogramar el horario de una clase de yoga de un día en concreto (por ejemplo: "este martes no puedo a las 09:45, ¿puedo ir este martes a las 18:30 o el jueves a las 17:30?", "hoy no puedo ir a clase, ¿hay hueco a otra hora?", "necesito cambiar la clase de este martes").
@@ -3025,7 +3065,7 @@ Fecha y hora actual: ${now} (zona ${timezone}). Nunca ofrezcas un horario ya pas
               details += ` | Descripción y condiciones: ${desc}`;
             }
             if (hasNoFixedDate) {
-              details += `, [SIN FECHA DEFINITIVA: se debe formalizar inmediatamente la reserva de plaza prioritaria con bookAppointment]`;
+              details += `, [SIN FECHA DEFINITIVA: se admite reserva de plaza prioritaria; PIDE SIEMPRE confirmación explícita al cliente antes de llamar a bookAppointment]`;
             }
             if (s.allowedModalities && s.allowedModalities.length > 0) {
               const modNames = s.allowedModalities

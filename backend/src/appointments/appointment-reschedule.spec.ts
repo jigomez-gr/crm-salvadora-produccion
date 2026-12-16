@@ -217,4 +217,10 @@ describe('AppointmentsService - rescheduleAppointment', () => {
     expect(cancelledMed.status).toBe(AppointmentStatus.CANCELLED);
     expect(cancelledMed.cancelledBy).toBe('agent');
   });
+
+  it('rejects cancelling an appointment that has already ended in time', async () => {
+    await expect(
+      service.cancel('appt-tuesday-1', 'agent', 'No puedo asistir'),
+    ).rejects.toThrow('No se puede cancelar una cita que ya ha finalizado en el tiempo.');
+  });
 });

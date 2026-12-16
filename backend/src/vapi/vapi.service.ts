@@ -948,6 +948,12 @@ export class VapiService implements OnModuleInit {
       return call;
     }
 
+    // VAPI subscription retention window is 14 days; skip older calls to avoid repeated 400 errors.
+    const refTime = call.startedAt || call.createdAt;
+    if (refTime && Date.now() - new Date(refTime).getTime() > 13 * 24 * 60 * 60 * 1000) {
+      return call;
+    }
+
     try {
       const res = await fetch(`${VAPI_BASE_URL}/call/${call.vapiCallId}`, {
         headers: {
@@ -1049,10 +1055,12 @@ export class VapiService implements OnModuleInit {
     const apiKey = this.getEffectiveApiKey(acc);
     if (!apiKey) return { synced: 0 };
 
+    const retentionCutoff = new Date(Date.now() - 13 * 24 * 60 * 60 * 1000);
     const unsynced = await this.callsRepo
       .createQueryBuilder('c')
       .where('c.vapiCallId IS NOT NULL')
       .andWhere('(c.transcript IS NULL OR c.status = :inProg)', { inProg: CallStatus.IN_PROGRESS })
+      .andWhere('COALESCE(c.startedAt, c.createdAt) >= :retentionCutoff', { retentionCutoff })
       .orderBy('c.createdAt', 'DESC')
       .take(20)
       .getMany();

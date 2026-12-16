@@ -100,6 +100,8 @@ export interface ThreadsQuery {
   limit: number;
   offset: number;
   days?: string;
+  startDate?: string;
+  endDate?: string;
   readStatus?: string;
   channel?: string;
   search?: string;
@@ -327,8 +329,14 @@ export class MessagesService implements OnModuleInit {
       });
       if (!call) return [];
 
+      const callRefTime = call.startedAt || call.createdAt;
+      const withinVapiRetention =
+        !callRefTime ||
+        Date.now() - new Date(callRefTime).getTime() <= 13 * 24 * 60 * 60 * 1000;
+
       if (
         call.vapiCallId &&
+        withinVapiRetention &&
         (!call.transcript || call.status === 'in-progress') &&
         this.vapiService
       ) {
@@ -414,8 +422,13 @@ export class MessagesService implements OnModuleInit {
 
   private async syncPendingCalls(rows: Call[]): Promise<Call[]> {
     if (!this.vapiService || rows.length === 0) return rows;
+    const retentionCutoff = Date.now() - 13 * 24 * 60 * 60 * 1000;
     const pending = rows
-      .filter((c) => c.vapiCallId && (!c.transcript || c.status === 'in-progress'))
+      .filter((c) => {
+        if (!c.vapiCallId || (c.transcript && c.status !== 'in-progress')) return false;
+        const ref = c.startedAt || c.createdAt;
+        return !ref || new Date(ref).getTime() >= retentionCutoff;
+      })
       .slice(0, 6);
     if (pending.length === 0) return rows;
 
@@ -533,6 +546,18 @@ export class MessagesService implements OnModuleInit {
     const sevenDaysAgo = new Date();
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
+    let rangeStart: Date | null = null;
+    let rangeEnd: Date | null = null;
+    if (query.startDate) {
+      const parsed = new Date(`${query.startDate.trim()}T00:00:00.000`);
+      if (!isNaN(parsed.getTime())) rangeStart = parsed;
+    }
+    if (query.endDate) {
+      const parsed = new Date(`${query.endDate.trim()}T23:59:59.999`);
+      if (!isNaN(parsed.getTime())) rangeEnd = parsed;
+    }
+    const hasCustomRange = Boolean(rangeStart || rangeEnd);
+
     // Channel matching: support single or comma-separated channels
     const channels = rawChannel.split(',').map((s) => s.trim().toLowerCase());
     const isAllChannels = channels.includes('all') || channels.includes('todas') || rawChannel === '';
@@ -574,7 +599,14 @@ export class MessagesService implements OnModuleInit {
         }
       }
 
-      if (days === '7') {
+      if (hasCustomRange) {
+        if (rangeStart) {
+          qb.andWhere('c.lastMessageAt >= :rangeStart', { rangeStart });
+        }
+        if (rangeEnd) {
+          qb.andWhere('c.lastMessageAt <= :rangeEnd', { rangeEnd });
+        }
+      } else if (days === '7') {
         qb.andWhere('c.lastMessageAt >= :sevenDaysAgo', { sevenDaysAgo });
       }
 
@@ -625,7 +657,14 @@ export class MessagesService implements OnModuleInit {
         .createQueryBuilder('call')
         .leftJoinAndSelect('call.contact', 'contact');
 
-      if (days === '7') {
+      if (hasCustomRange) {
+        if (rangeStart) {
+          qb.andWhere('COALESCE(call.startedAt, call.createdAt) >= :rangeStart', { rangeStart });
+        }
+        if (rangeEnd) {
+          qb.andWhere('COALESCE(call.startedAt, call.createdAt) <= :rangeEnd', { rangeEnd });
+        }
+      } else if (days === '7') {
         qb.andWhere(
           '(call.startedAt >= :sevenDaysAgo OR call.createdAt >= :sevenDaysAgo)',
           { sevenDaysAgo },
@@ -691,7 +730,14 @@ export class MessagesService implements OnModuleInit {
         .createQueryBuilder('sms')
         .leftJoinAndSelect('sms.contact', 'contact');
 
-      if (days === '7') {
+      if (hasCustomRange) {
+        if (rangeStart) {
+          qb.andWhere('COALESCE(sms.fecha, sms.fecharegistro) >= :rangeStart', { rangeStart });
+        }
+        if (rangeEnd) {
+          qb.andWhere('COALESCE(sms.fecha, sms.fecharegistro) <= :rangeEnd', { rangeEnd });
+        }
+      } else if (days === '7') {
         qb.andWhere(
           '(sms.fecha >= :sevenDaysAgo OR sms.fecharegistro >= :sevenDaysAgo)',
           { sevenDaysAgo },
@@ -797,8 +843,14 @@ export class MessagesService implements OnModuleInit {
       });
       if (!call) return null;
 
+      const callRefTime = call.startedAt || call.createdAt;
+      const withinVapiRetention =
+        !callRefTime ||
+        Date.now() - new Date(callRefTime).getTime() <= 13 * 24 * 60 * 60 * 1000;
+
       if (
         call.vapiCallId &&
+        withinVapiRetention &&
         (!call.transcript || call.status === 'in-progress') &&
         this.vapiService
       ) {

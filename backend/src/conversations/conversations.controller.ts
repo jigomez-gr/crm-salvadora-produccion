@@ -97,6 +97,8 @@ export class ConversationsController {
       limit,
       offset,
       days: query.days,
+      startDate: query.startDate,
+      endDate: query.endDate,
       readStatus: query.readStatus,
       channel: query.channel,
       search: query.search,
@@ -390,6 +392,8 @@ export class ConversationsController {
       limit: 10000,
       offset: 0,
       days: query.days,
+      startDate: query.startDate,
+      endDate: query.endDate,
       readStatus: query.readStatus,
       channel: query.channel,
       search: query.search,
@@ -398,7 +402,11 @@ export class ConversationsController {
     const format = (query.format || 'xlsx').toLowerCase();
     const filterParts: string[] = [];
     if (query.channel && query.channel !== 'all') filterParts.push(`Canal: ${query.channel}`);
-    if (query.days && query.days !== 'all') filterParts.push(`Periodo: últimos ${query.days} días`);
+    if (query.startDate || query.endDate) {
+      filterParts.push(`Fechas: ${query.startDate || '...'} a ${query.endDate || '...'}`);
+    } else if (query.days && query.days !== 'all') {
+      filterParts.push(`Periodo: últimos ${query.days} días`);
+    }
     if (query.readStatus && query.readStatus !== 'all') filterParts.push(`Estado: ${query.readStatus}`);
     if (query.search) filterParts.push(`Búsqueda: "${query.search}" (${query.searchField || 'todos'})`);
     const filterDesc = filterParts.length > 0 ? filterParts.join(' | ') : 'Todas las conversaciones';

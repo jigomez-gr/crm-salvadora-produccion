@@ -2523,6 +2523,12 @@ export class AppointmentsService implements OnModuleInit {
     reason?: string,
   ): Promise<Appointment> {
     const appt = await this.findOne(id);
+    const endRef = appt.endsAt ?? appt.startsAt;
+    if (endRef && new Date(endRef).getTime() <= Date.now()) {
+      throw new BadRequestException(
+        'No se puede cancelar una cita que ya ha finalizado en el tiempo.',
+      );
+    }
     if (appt.status !== AppointmentStatus.CANCELLED) {
       appt.status = AppointmentStatus.CANCELLED;
       appt.cancelledAt = new Date();

@@ -37,6 +37,14 @@ export class QueryThreadsDto {
 
   @IsOptional()
   @IsString()
+  startDate?: string;
+
+  @IsOptional()
+  @IsString()
+  endDate?: string;
+
+  @IsOptional()
+  @IsString()
   readStatus?: string;
 
   @IsOptional()

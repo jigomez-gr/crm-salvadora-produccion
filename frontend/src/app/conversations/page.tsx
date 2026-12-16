@@ -100,20 +100,29 @@ function formatConversationDate(dateStr: string | null): string {
   }
 }
 
+function getThreadActivityDate(t: Conversation): string | null | undefined {
+  return t.lastMessage?.createdAt || t.createdAt;
+}
+
 function getThreadDisplayName(t: Conversation): string {
   const isCallItem = t.channel === "call" || t.threadId.startsWith("call:");
   const isSmsItem = t.channel === "sms" || t.threadId.startsWith("sms:");
   const baseName =
     t.contact?.name ?? (isCallItem ? "Llamada telefónica" : isSmsItem ? "Mensaje SMS" : t.threadId);
-  const dateRef = t.createdAt || t.lastMessage?.createdAt;
+  const dateRef = getThreadActivityDate(t);
   const prefix = formatThreadDatePrefix(dateRef);
   return prefix ? `${prefix} - ${baseName}` : baseName;
 }
 
 function compareThreadsDescending(a: Conversation, b: Conversation): number {
-  const nameA = getThreadDisplayName(a);
-  const nameB = getThreadDisplayName(b);
-  return nameB.localeCompare(nameA, undefined, { numeric: true });
+  const rawA = getThreadActivityDate(a);
+  const rawB = getThreadActivityDate(b);
+  const timeA = rawA ? new Date(rawA).getTime() : 0;
+  const timeB = rawB ? new Date(rawB).getTime() : 0;
+  const safeA = Number.isFinite(timeA) ? timeA : 0;
+  const safeB = Number.isFinite(timeB) ? timeB : 0;
+  if (safeB !== safeA) return safeB - safeA;
+  return b.threadId.localeCompare(a.threadId);
 }
 
 function parseEmailInboundMessage(body: string) {
@@ -407,7 +416,9 @@ function ConversationsPageInner() {
   const toast = useToast();
 
   // Multi-criteria filters & search
-  const [days, setDays] = useState<"all" | "7">("all");
+  const [days, setDays] = useState<"all" | "7" | "custom">("all");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [readStatus, setReadStatus] = useState<"all" | "unread" | "read">("all");
   const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "telegram" | "email" | "widget" | "call" | "sms">("all");
   const [searchInput, setSearchInput] = useState("");
@@ -460,7 +471,9 @@ function ConversationsPageInner() {
     setShowListExportMenu(false);
     try {
       const q = new URLSearchParams();
-      if (days !== "all") q.set("days", days);
+      if (startDate) q.set("startDate", startDate);
+      if (endDate) q.set("endDate", endDate);
+      if (!startDate && !endDate && days !== "all" && days !== "custom") q.set("days", days);
       if (readStatus !== "all") q.set("readStatus", readStatus);
       if (channelFilter !== "all") q.set("channel", channelFilter);
       if (search) q.set("search", search);
@@ -540,7 +553,9 @@ function ConversationsPageInner() {
   // Centralized thread fetcher that immediately applies any new filter/search overrides
   const fetchThreads = useCallback(
     async (overrides?: {
-      days?: "all" | "7";
+      days?: "all" | "7" | "custom";
+      startDate?: string;
+      endDate?: string;
       readStatus?: "all" | "unread" | "read";
       channel?: "all" | "whatsapp" | "telegram" | "email" | "widget" | "call" | "sms";
       search?: string;
@@ -548,6 +563,8 @@ function ConversationsPageInner() {
       offset?: number;
     }) => {
       const effDays = overrides?.days ?? days;
+      const effStartDate = overrides?.startDate !== undefined ? overrides.startDate : startDate;
+      const effEndDate = overrides?.endDate !== undefined ? overrides.endDate : endDate;
       const effReadStatus = overrides?.readStatus ?? readStatus;
       const effChannel = overrides?.channel ?? channelFilter;
       const effSearch = overrides?.search !== undefined ? overrides.search : search;
@@ -559,7 +576,11 @@ function ConversationsPageInner() {
         const params = new URLSearchParams();
         params.set("limit", String(PAGE_SIZE));
         params.set("offset", String(effOffset));
-        if (effDays !== "all") params.set("days", effDays);
+        if (effStartDate) params.set("startDate", effStartDate);
+        if (effEndDate) params.set("endDate", effEndDate);
+        if (!effStartDate && !effEndDate && effDays !== "all" && effDays !== "custom") {
+          params.set("days", effDays);
+        }
         if (effReadStatus !== "all") params.set("readStatus", effReadStatus);
         if (effChannel !== "all") params.set("channel", effChannel);
         if (effSearch.trim()) {
@@ -580,7 +601,7 @@ function ConversationsPageInner() {
         setLoadingThreads(false);
       }
     },
-    [days, readStatus, channelFilter, search, searchField, offset, toast]
+    [days, startDate, endDate, readStatus, channelFilter, search, searchField, offset, toast]
   );
 
   const refreshThreads = useCallback(async () => {
@@ -1008,7 +1029,7 @@ function ConversationsPageInner() {
                 )}
               </div>
 
-              {(searchInput || search || days !== "all" || readStatus !== "all" || channelFilter !== "all" || searchField !== "all") && (
+              {(searchInput || search || days !== "all" || startDate || endDate || readStatus !== "all" || channelFilter !== "all" || searchField !== "all") && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1016,6 +1037,8 @@ function ConversationsPageInner() {
                     setSearch("");
                     setSearchField("all");
                     setDays("all");
+                    setStartDate("");
+                    setEndDate("");
                     setReadStatus("all");
                     setChannelFilter("all");
                     setOffset(0);
@@ -1023,6 +1046,8 @@ function ConversationsPageInner() {
                       search: "",
                       searchField: "all",
                       days: "all",
+                      startDate: "",
+                      endDate: "",
                       readStatus: "all",
                       channel: "all",
                       offset: 0,
@@ -1136,7 +1161,7 @@ function ConversationsPageInner() {
             </div>
           </div>
 
-          {/* Filter Row 1: Fecha (7 días / Todas) & Estado (Todas / Sin leer / Leídas) */}
+          {/* Filter Row 1: Fecha (Todas / 7 días / Rango) & Estado (Todas / Sin leer / Leídas) */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div>
               <label className="block text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1">
@@ -1145,15 +1170,20 @@ function ConversationsPageInner() {
               <select
                 value={days}
                 onChange={(e) => {
-                  const next = e.target.value as "all" | "7";
+                  const next = e.target.value as "all" | "7" | "custom";
                   setDays(next);
                   setOffset(0);
-                  fetchThreads({ days: next, offset: 0 });
+                  if (next !== "custom") {
+                    setStartDate("");
+                    setEndDate("");
+                    fetchThreads({ days: next, startDate: "", endDate: "", offset: 0 });
+                  }
                 }}
                 className="w-full rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none"
               >
                 <option value="all">Todas las fechas</option>
                 <option value="7">Últimos 7 días</option>
+                <option value="custom">Rango de fechas</option>
               </select>
             </div>
             <div>
@@ -1174,6 +1204,58 @@ function ConversationsPageInner() {
                 <option value="unread">Sin leer</option>
                 <option value="read">Leídas</option>
               </select>
+            </div>
+          </div>
+
+          {/* Filter Row 1b: Desde / Hasta */}
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <label className="block text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1">
+                Desde
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(e) => {
+                  const nextStart = e.target.value;
+                  setStartDate(nextStart);
+                  const nextDays = nextStart || endDate ? "custom" : "all";
+                  setDays(nextDays);
+                  setOffset(0);
+                  fetchThreads({
+                    days: nextDays,
+                    startDate: nextStart,
+                    endDate,
+                    offset: 0,
+                  });
+                }}
+                className="w-full rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-semibold text-neutral-500 uppercase tracking-wider mb-1">
+                Hasta
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => {
+                  const nextEnd = e.target.value;
+                  setEndDate(nextEnd);
+                  const nextDays = startDate || nextEnd ? "custom" : "all";
+                  setDays(nextDays);
+                  setOffset(0);
+                  fetchThreads({
+                    days: nextDays,
+                    startDate,
+                    endDate: nextEnd,
+                    offset: 0,
+                  });
+                }}
+                className="w-full rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs text-neutral-800 focus:border-indigo-500 focus:outline-none"
+              />
             </div>
           </div>
 
@@ -1258,10 +1340,10 @@ function ConversationsPageInner() {
                   </div>
 
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-neutral-500 truncate">
-                    {(t.createdAt || t.lastMessage.createdAt) && (
+                    {getThreadActivityDate(t) && (
                       <span className="inline-flex items-center gap-1 font-medium text-indigo-700 bg-indigo-50/70 px-1.5 py-0.2 rounded border border-indigo-100/60">
                         <Clock className="h-3 w-3 text-indigo-500" />
-                        {formatMessageDateWithDay(t.createdAt || t.lastMessage.createdAt)}
+                        {formatMessageDateWithDay(getThreadActivityDate(t))}
                       </span>
                     )}
                     {t.contact?.phone && !t.contact.phone.startsWith("+34000") && <span>• {t.contact.phone}</span>}

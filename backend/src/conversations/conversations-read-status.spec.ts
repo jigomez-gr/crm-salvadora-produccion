@@ -317,4 +317,34 @@ describe('Conversations Read / Unread Status', () => {
       expect(res.end).toHaveBeenCalled();
     });
   });
+
+  describe('MessagesService.listThreads date range filter', () => {
+    it('applies startDate and endDate filters and orders by lastMessageAt DESC', async () => {
+      const andWhereCalls: Array<[string, any]> = [];
+      const qb = {
+        leftJoinAndSelect: jest.fn().mockReturnThis(),
+        andWhere: jest.fn((clause: string, params?: any) => {
+          andWhereCalls.push([clause, params]);
+          return qb;
+        }),
+        orderBy: jest.fn().mockReturnThis(),
+        skip: jest.fn().mockReturnThis(),
+        take: jest.fn().mockReturnThis(),
+        getManyAndCount: jest.fn().mockResolvedValue([[], 0]),
+      };
+      conversationsRepo.createQueryBuilder = jest.fn().mockReturnValue(qb);
+
+      await messagesService.listThreads({
+        limit: 30,
+        offset: 0,
+        channel: 'whatsapp',
+        startDate: '2026-12-01',
+        endDate: '2026-12-16',
+      });
+
+      expect(andWhereCalls.some(([c]) => c.includes('c.lastMessageAt >= :rangeStart'))).toBe(true);
+      expect(andWhereCalls.some(([c]) => c.includes('c.lastMessageAt <= :rangeEnd'))).toBe(true);
+      expect(qb.orderBy).toHaveBeenCalledWith('c.lastMessageAt', 'DESC', 'NULLS LAST');
+    });
+  });
 });
