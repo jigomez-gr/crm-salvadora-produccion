@@ -742,34 +742,105 @@ export async function generateConversationListPdf(
 
     y = drawHeader(y);
 
+    const bottomLimit = doc.page.height - 40;
+    const rowPaddingTop = 5;
+    const rowPaddingBottom = 5;
+    const minRowHeight = 18;
+    const maxSingleRowBodyHeight = bottomLimit - 36 - 22 - rowPaddingTop - rowPaddingBottom;
+
+    const splitTextToFitHeight = (text: string, width: number, maxHeight: number): string[] => {
+      if (!text) return [''];
+      if (doc.heightOfString(text, { width }) <= maxHeight) return [text];
+
+      const words = text.split(/\s+/);
+      const segments: string[] = [];
+      let current = '';
+
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (doc.heightOfString(candidate, { width }) <= maxHeight) {
+          current = candidate;
+        } else {
+          if (current) {
+            segments.push(current);
+            current = word;
+          } else {
+            // Single very long token without spaces: split by characters
+            let chunk = '';
+            for (const ch of word) {
+              if (doc.heightOfString(chunk + ch, { width }) <= maxHeight) {
+                chunk += ch;
+              } else {
+                if (chunk) segments.push(chunk);
+                chunk = ch;
+              }
+            }
+            current = chunk;
+          }
+        }
+      }
+      if (current) segments.push(current);
+      return segments.length > 0 ? segments : [''];
+    };
+
     threads.forEach((t, idx) => {
-      if (y + 24 > doc.page.height - 40) {
-        doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 });
-        y = drawHeader(36);
-      }
-
-      const isEven = idx % 2 === 0;
-      if (isEven) {
-        doc.rect(36, y, contentWidth, 18).fill('#F9FAFB');
-      }
-
       const dateRef = t.lastMessage?.createdAt || t.createdAt;
       const fecha = formatDateMadrid(dateRef);
       const canal = formatChannelName(t.channel, t.threadId);
       const contacto = t.contact?.name || '-';
       const telefono = t.contact?.phone || '-';
       const estado = t.unreadCount > 0 ? `Sin leer (${t.unreadCount})` : 'Leído';
-      const msg = (t.lastMessage?.body || '').replace(/\r?\n/g, ' ').slice(0, 75);
+      const fullMsg = (t.lastMessage?.body || '').replace(/\r?\n/g, ' ').trim();
 
-      doc.fillColor('#111827').font('Helvetica').fontSize(7.5);
-      doc.text(fecha, colX.fecha + 4, y + 5, { width: colWidths.fecha - 8, lineBreak: false });
-      doc.text(canal, colX.canal + 4, y + 5, { width: colWidths.canal - 8, lineBreak: false });
-      doc.text(contacto, colX.contacto + 4, y + 5, { width: colWidths.contacto - 8, lineBreak: false });
-      doc.text(telefono, colX.telefono + 4, y + 5, { width: colWidths.telefono - 8, lineBreak: false });
-      doc.text(estado, colX.estado + 4, y + 5, { width: colWidths.estado - 8, lineBreak: false });
-      doc.text(msg, colX.ultimoMsg + 4, y + 5, { width: colWidths.ultimoMsg - 8, lineBreak: false });
+      doc.font('Helvetica').fontSize(7.5);
+      const msgWidth = colWidths.ultimoMsg - 8;
+      const msgSegments = splitTextToFitHeight(fullMsg, msgWidth, maxSingleRowBodyHeight);
 
-      y += 18;
+      msgSegments.forEach((msgPart, segIdx) => {
+        const isFirstSeg = segIdx === 0;
+        const hFecha = isFirstSeg ? doc.heightOfString(fecha, { width: colWidths.fecha - 8 }) : 0;
+        const hCanal = isFirstSeg ? doc.heightOfString(canal, { width: colWidths.canal - 8 }) : 0;
+        const hContacto = isFirstSeg ? doc.heightOfString(contacto, { width: colWidths.contacto - 8 }) : 0;
+        const hTelefono = isFirstSeg ? doc.heightOfString(telefono, { width: colWidths.telefono - 8 }) : 0;
+        const hEstado = isFirstSeg ? doc.heightOfString(estado, { width: colWidths.estado - 8 }) : 0;
+        const hMsg = doc.heightOfString(msgPart || ' ', { width: msgWidth });
+
+        const maxTextH = Math.max(hFecha, hCanal, hContacto, hTelefono, hEstado, hMsg);
+        const rowHeight = Math.max(minRowHeight, Math.ceil(maxTextH) + rowPaddingTop + rowPaddingBottom);
+
+        if (y + rowHeight > bottomLimit) {
+          doc.addPage({ size: 'A4', layout: 'landscape', margin: 36 });
+          y = drawHeader(36);
+          doc.font('Helvetica').fontSize(7.5);
+        }
+
+        const isEven = idx % 2 === 0;
+        if (isEven) {
+          doc.rect(36, y, contentWidth, rowHeight).fill('#F9FAFB');
+        }
+
+        doc.fillColor('#111827').font('Helvetica').fontSize(7.5);
+        if (isFirstSeg) {
+          doc.text(fecha, colX.fecha + 4, y + rowPaddingTop, { width: colWidths.fecha - 8 });
+          doc.text(canal, colX.canal + 4, y + rowPaddingTop, { width: colWidths.canal - 8 });
+          doc.text(contacto, colX.contacto + 4, y + rowPaddingTop, { width: colWidths.contacto - 8 });
+          doc.text(telefono, colX.telefono + 4, y + rowPaddingTop, { width: colWidths.telefono - 8 });
+          doc.text(estado, colX.estado + 4, y + rowPaddingTop, { width: colWidths.estado - 8 });
+        }
+        doc.text(msgPart, colX.ultimoMsg + 4, y + rowPaddingTop, { width: msgWidth });
+
+        // Subtle separator line at the bottom of the complete row
+        if (segIdx === msgSegments.length - 1) {
+          doc
+            .moveTo(36, y + rowHeight)
+            .lineTo(36 + contentWidth, y + rowHeight)
+            .lineWidth(0.3)
+            .strokeColor('#E5E7EB')
+            .stroke();
+        }
+
+        y += rowHeight;
+      });
     });
 
     // Numeración

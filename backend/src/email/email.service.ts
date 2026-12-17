@@ -375,7 +375,9 @@ export class EmailService implements OnModuleInit {
     subject: string,
     html: string,
     text?: string,
-    attachment?: { filename: string; content: Buffer; contentType: string; cid?: string },
+    attachment?:
+      | { filename: string; content: Buffer; contentType: string; cid?: string }
+      | Array<{ filename: string; content: Buffer; contentType: string; cid?: string }>,
     contactId?: string,
     skipAlert = false,
   ): Promise<{ ok: boolean; messageId?: string; error?: string }> {
@@ -390,16 +392,17 @@ export class EmailService implements OnModuleInit {
     const recipient = toName ? `"${toName.replace(/"/g, '')}" <${toAddress}>` : toAddress;
 
     try {
-      const attachments = attachment
-        ? [
-            {
-              filename: attachment.filename,
-              content: attachment.content,
-              contentType: attachment.contentType,
-              cid: attachment.cid,
-            },
-          ]
-        : [];
+      const attachmentList = Array.isArray(attachment)
+        ? attachment
+        : attachment
+          ? [attachment]
+          : [];
+      const attachments = attachmentList.map((a) => ({
+        filename: a.filename,
+        content: a.content,
+        contentType: a.contentType,
+        cid: a.cid,
+      }));
 
       const info = await this.buildTransport(acc).sendMail({
         from: this.fromHeader(acc),

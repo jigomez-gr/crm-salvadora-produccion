@@ -8,6 +8,8 @@ import { Contact } from '../common/entities/contact.entity';
 import { MessagesService } from './messages.service';
 import { ConversationsController } from './conversations.controller';
 import { UnreadDailyReportService } from './unread-daily-report.service';
+import { UnreadDailyEmailReportService } from './unread-daily-email-report.service';
+import { TelegramHeartbeatService } from './telegram-heartbeat.service';
 import { OpenRouterService } from '../agents/openrouter.service';
 import { AuthModule } from '../auth/auth.module';
 import { YCloudModule } from '../whatsapp/ycloud.module';
@@ -34,8 +36,21 @@ import { VapiModule } from '../vapi/vapi.module';
     forwardRef(() => TelegramCoreModule),
     forwardRef(() => VapiModule),
   ],
-  providers: [MessagesService, WhatsappAdminSendService, OpenRouterService, UnreadDailyReportService],
+  providers: [
+    MessagesService,
+    WhatsappAdminSendService,
+    OpenRouterService,
+    UnreadDailyReportService,
+    UnreadDailyEmailReportService,
+    TelegramHeartbeatService,
+  ],
   controllers: [ConversationsController],
-  exports: [MessagesService, WhatsappAdminSendService, UnreadDailyReportService],
+  exports: [
+    MessagesService,
+    WhatsappAdminSendService,
+    UnreadDailyReportService,
+    UnreadDailyEmailReportService,
+    TelegramHeartbeatService,
+  ],
 })
 export class ConversationsModule {}
